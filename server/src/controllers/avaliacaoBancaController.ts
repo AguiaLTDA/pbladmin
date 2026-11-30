@@ -32,7 +32,7 @@ export const NOTA_MAXIMA_BANCA = 1.3;
 
 const STATUS_BANCA = ['approved', 'approved_with_notes', 'rejected'];
 
-const SELECT_AVALIACAO = `
+export const SELECT_AVALIACAO = `
   SELECT ab.id, ab.grupo_id, g.nome AS grupo_nome, t.id AS turma_id, t.nome AS turma_nome,
          c.nome AS curso_nome, ab.avaliador_id,
          COALESCE(u.nome, ab.avaliador_nome) AS avaliador_nome,
@@ -305,6 +305,12 @@ const notaSugerida = (notas: number[]) => {
     ).toFixed(2)
   );
 };
+
+/** Nota de uma avaliação: a nota final informada (inclusive 0) ou, sem ela, a calculada pelos critérios. */
+export function notaDaAvaliacao(a: { nota_final: number | null } & Partial<Record<Questao, number | null>>): number {
+  if (a.nota_final !== null && a.nota_final !== undefined) return Number(a.nota_final);
+  return notaSugerida(CRITERIOS_BANCA.map((k) => Number(a[k] || 0)));
+}
 
 export async function salvarAvaliacaoBanca(req: AuthenticatedRequest, res: Response) {
   try {

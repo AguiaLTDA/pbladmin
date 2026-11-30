@@ -17,7 +17,8 @@ import {
   Award,
   Briefcase,
   Star,
-  ClipboardCheck
+  ClipboardCheck,
+  FileSpreadsheet
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { BrandLogo } from './BrandLogo';
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentRoute, navigate, aberto
     { path: '/admin/cronograma', label: 'Calendário de Prazos', icon: Calendar },
     { path: '/admin/autoavaliacao-grupos', label: 'Autoavaliação dos Grupos', icon: Star },
     { path: '/admin/notas-banca', label: 'Notas da Banca', icon: ClipboardCheck },
+    { path: '/admin/notas-pbl', label: 'Notas do PBL', icon: FileSpreadsheet },
     { path: '/admin/auditoria', label: 'Trilha de Auditoria', icon: ShieldCheck },
     { path: '/admin/configuracoes', label: 'Configurações PBL', icon: Settings }
   ];

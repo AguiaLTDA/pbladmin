@@ -9,6 +9,7 @@ import * as subCtrl from '../controllers/submissionController';
 import * as fileCtrl from '../controllers/fileController';
 import * as dashCtrl from '../controllers/dashboardController';
 import * as reportCtrl from '../controllers/reportController';
+import * as notasPblCtrl from '../controllers/notasPblController';
 import * as notifCtrl from '../controllers/notificationController';
 import * as auditCtrl from '../controllers/auditController';
 import * as preCadastroCtrl from '../controllers/preCadastroController';
@@ -275,6 +276,8 @@ router.get('/banca/minhas-notas', authenticateToken, requireRole('PROFESSOR', 'A
 router.get('/dashboard', authenticateToken, dashCtrl.getDashboardData);
 router.get('/reports/general', authenticateToken, requireRole('ADMIN'), reportCtrl.getGeneralReport);
 router.get('/reports/export/csv', authenticateToken, requireRole('ADMIN'), reportCtrl.exportReportCSV);
+router.get('/notas-pbl', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarNotasPbl);
+router.get('/notas-pbl/export.xlsx', authenticateToken, requireRole('ADMIN'), notasPblCtrl.exportarNotasPblExcel);
 
 // --- NOTIFICATIONS & AUDIT ---
 router.get('/notifications', authenticateToken, notifCtrl.listNotifications);

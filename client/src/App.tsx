@@ -47,6 +47,7 @@ import { AutoavaliacaoAlunoView } from './views/aluno/AutoavaliacaoAluno';
 import { AutoavaliacaoGruposProfessorView } from './views/professor/AutoavaliacaoGruposProfessor';
 import { AutoavaliacaoGruposAdminView } from './views/admin/AutoavaliacaoGruposAdmin';
 import { NotasBancaAdminView } from './views/admin/NotasBancaAdmin';
+import { NotasPblAdminView } from './views/admin/NotasPblAdmin';
 import { NotasBancaProfessorView } from './views/professor/NotasBancaProfessor';
 import { AvaliacaoBancaPublicaView } from './views/publico/AvaliacaoBancaPublica';
 
@@ -189,6 +190,7 @@ export const App: React.FC = () => {
       if (currentRoute === '/admin/configuracoes') return <ConfiguracoesAdminView />;
       if (currentRoute === '/admin/autoavaliacao-grupos') return <AutoavaliacaoGruposAdminView />;
       if (currentRoute === '/admin/notas-banca') return <NotasBancaAdminView />;
+      if (currentRoute === '/admin/notas-pbl') return <NotasPblAdminView />;
     }
 
     // PROFESSOR ROUTES
