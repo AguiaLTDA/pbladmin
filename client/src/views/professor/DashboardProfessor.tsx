@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { apiRequest } from '../../services/api';
 import { CronogramaPBL } from '../../components/CronogramaPBL';
 import { ManualAlunoPBLButton } from '../../components/ManualAlunoPBLButton';
-import { Send, Users, Award, ArrowRight, AlertTriangle, GraduationCap, Layers, Star } from 'lucide-react';
+import { Send, Users, Award, ArrowRight, AlertTriangle, GraduationCap, Layers, Star, ClipboardCheck } from 'lucide-react';
 
 interface ProfessorDashboardData {
   kpis: {
@@ -41,6 +41,25 @@ export const DashboardProfessorView: React.FC<Props> = ({ navigate }) => {
         <p className="text-muted text-sm">
           Acompanhe as entregas e os casos PBL dos grupos das turmas em que você leciona.
         </p>
+      </div>
+
+      {/* Acesso direto às notas da banca: no fim da página (Atalhos) ele ficava fora da tela. */}
+      <div
+        className="card mb-4 flex items-center justify-between flex-wrap gap-3"
+        style={{ borderLeft: '4px solid var(--primary)' }}
+      >
+        <div className="flex items-center gap-3">
+          <ClipboardCheck size={28} style={{ color: 'var(--primary)', flexShrink: 0 }} />
+          <div>
+            <h3 className="font-bold" style={{ fontSize: '1.05rem' }}>Notas da banca do PBL oral</h3>
+            <p className="text-muted text-sm mb-0">
+              Veja as avaliações que você deu em cada banca, com as notas por critério e os comentários.
+            </p>
+          </div>
+        </div>
+        <button type="button" onClick={() => navigate('/professor/notas-banca')} className="btn btn-primary">
+          Ver minhas notas da banca <ArrowRight size={16} />
+        </button>
       </div>
 
       {/* Grid de KPIs */}
@@ -136,6 +155,14 @@ export const DashboardProfessorView: React.FC<Props> = ({ navigate }) => {
         <div className="card">
           <h3 className="font-bold mb-3">Atalhos do Docente</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <button onClick={() => navigate('/professor/notas-banca')} className="btn btn-primary justify-between">
+              <span className="flex items-center gap-2">
+                <ClipboardCheck size={16} />
+                Minhas Notas da Banca
+              </span>
+              <ArrowRight size={16} />
+            </button>
+
             <button onClick={() => navigate('/professor/entregas')} className="btn btn-secondary justify-between">
               <span>Acompanhar Entregas & Lançar Notas</span>
               <ArrowRight size={16} />

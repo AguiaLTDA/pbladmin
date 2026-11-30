@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto';
 import { getAsync, queryAsync } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { logAudit } from '../services/audit';
+import { Docente, vincularAvaliadores } from '../services/vinculoAvaliadorBanca';
 
 // Perguntas do formulário da banca (as sete do formulário de julho + material de apoio),
 // agrupadas nos critérios do PBL oral do Manual do Aluno (seção 6). Cada critério vale
@@ -369,6 +370,64 @@ export async function listarAvaliacoesBanca(_req: AuthenticatedRequest, res: Res
   } catch (err) {
     console.error('Erro ao listar avaliações da banca:', err);
     return res.status(500).json({ message: 'Erro ao listar as avaliações.' });
+  }
+}
+
+// Avaliações com o docente que avaliou cada banca. O formulário público não exige login,
+// então o vínculo vem do login, do e-mail cadastrado ou do nome digitado (inclusive os
+// nomes guardados na auditoria do link público para o mesmo e-mail).
+async function avaliacoesComProfessor(filtroProfessorId?: number) {
+  const [avaliacoes, docentes, nomes] = await Promise.all([
+    queryAsync<any>(`${SELECT_AVALIACAO} ORDER BY ab.dia NULLS LAST, ab.sala, t.nome, g.nome`),
+    queryAsync<Docente>(
+      `SELECT u.id, u.nome, u.email
+         FROM usuarios u
+         JOIN perfis p ON p.id = u.perfil_id
+        WHERE u.deletado_em IS NULL AND p.nome IN ('PROFESSOR', 'ADMIN')`
+    ),
+    queryAsync<{ email: string; nome: string }>(
+      `SELECT DISTINCT LOWER(TRIM(email)) AS email, nome
+         FROM banca_publica_auditoria
+        WHERE email IS NOT NULL AND nome IS NOT NULL AND evento IN ('IDENTIFICACAO', 'ENVIO')`
+    )
+  ]);
+  const nomesPorEmail = new Map<string, string[]>();
+  nomes.forEach((n) => nomesPorEmail.set(n.email, [...(nomesPorEmail.get(n.email) || []), n.nome]));
+  const vinculos = vincularAvaliadores(avaliacoes, docentes, nomesPorEmail);
+  return avaliacoes
+    .map((a) => {
+      const v = vinculos.get(a.id) ?? null;
+      return {
+        ...a,
+        professor_id: v?.usuarioId ?? null,
+        professor_nome: v?.nome ?? null,
+        professor_email: v?.email ?? null,
+        vinculo: v?.criterio ?? null,
+        vinculo_confirmado: v?.confirmado ?? false
+      };
+    })
+    .filter((a) => filtroProfessorId === undefined || (a.professor_id === filtroProfessorId && a.vinculo_confirmado));
+}
+
+// Admin: todas as avaliações, cada uma com o professor que avaliou.
+export async function listarAvaliacoesPorProfessor(_req: AuthenticatedRequest, res: Response) {
+  try {
+    return res.json(await avaliacoesComProfessor());
+  } catch (err) {
+    console.error('Erro ao listar as avaliações da banca por professor:', err);
+    return res.status(500).json({ message: 'Erro ao listar as avaliações por professor.' });
+  }
+}
+
+// Professor: só as avaliações que ele mesmo deu nas bancas, com vínculo confirmado.
+export async function listarMinhasNotasBanca(req: AuthenticatedRequest, res: Response) {
+  try {
+    const id = req.user?.id;
+    if (!id) return res.status(401).json({ message: 'Não autenticado.' });
+    return res.json(await avaliacoesComProfessor(id));
+  } catch (err) {
+    console.error('Erro ao listar as notas da banca do professor:', err);
+    return res.status(500).json({ message: 'Erro ao listar suas notas da banca.' });
   }
 }
 

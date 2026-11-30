@@ -267,6 +267,9 @@ router.put('/banca/grupos/:grupoId/avaliacao', authenticateToken, requireRole('A
 router.get('/banca/avaliacoes', authenticateToken, requireRole('ADMIN'), bancaCtrl.listarAvaliacoesBanca);
 router.get('/banca/link-publico', authenticateToken, requireRole('ADMIN'), bancaCtrl.obterLinkPublicoBanca);
 router.get('/banca/auditoria-publica', authenticateToken, requireRole('ADMIN'), bancaCtrl.listarAuditoriaBancaPublica);
+router.get('/banca/por-professor', authenticateToken, requireRole('ADMIN'), bancaCtrl.listarAvaliacoesPorProfessor);
+// O professor vê apenas as notas que ele mesmo deu (vínculo por login, e-mail ou nome).
+router.get('/banca/minhas-notas', authenticateToken, requireRole('PROFESSOR', 'ADMIN'), bancaCtrl.listarMinhasNotasBanca);
 
 // --- DASHBOARD & REPORTS ---
 router.get('/dashboard', authenticateToken, dashCtrl.getDashboardData);

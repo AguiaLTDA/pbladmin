@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Download, Filter, Link2, Loader2, ShieldCheck, Star } from 'lucide-react';
+import { ClipboardList, Download, Filter, Link2, Loader2, ShieldCheck, Star, UserCheck } from 'lucide-react';
 import { apiRequest, baixarBlob } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -11,6 +11,13 @@ import {
 } from '../../components/FormularioAvaliacaoBanca';
 import { AvaliacaoBancaPainel } from '../professor/AvaliacaoBancaProfessor';
 import { rotuloDiaBanca } from '../../constants/salasBanca';
+import {
+  AvaliacaoBancaComProfessor,
+  ROTULO_VINCULO,
+  TabelaAvaliacoesPorBanca,
+  notaDaAvaliacao as notaDaAvaliacaoProfessor,
+  rotuloBanca
+} from '../professor/NotasBancaProfessor';
 
 const notaDaAvaliacao = (a: AvaliacaoBanca) => (a.nota_final != null ? a.nota_final : notaBanca(a));
 
@@ -456,9 +463,170 @@ const AuditoriaLinkPublico: React.FC = () => {
   );
 };
 
+const SEM_VINCULO = 'sem-vinculo';
+
+function exportarCsvPorProfessor(linhas: AvaliacaoBancaComProfessor[]) {
+  const header = ['professor', 'professor_email', 'vinculo', 'avaliador_nome_digitado', 'avaliador_email_digitado',
+    'dia', 'sala', 'turma', 'grupo', 'nota_banca_0_1_3', 'nota_final', 'status'];
+  const escape = (v: unknown) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const dados = linhas.map((a) => [
+    a.professor_nome ?? 'Sem vínculo',
+    a.professor_email ?? '',
+    a.vinculo ? `${ROTULO_VINCULO[a.vinculo]}${a.vinculo_confirmado ? '' : ' (provável)'}` : '',
+    a.avaliador_nome,
+    a.avaliador_email,
+    a.dia ?? '',
+    a.sala ?? 'Outra sala',
+    a.turma_nome,
+    a.grupo_nome,
+    notaBanca(a).toFixed(2),
+    a.nota_final == null ? '' : a.nota_final.toFixed(2),
+    rotuloStatusBanca(a.status)
+  ]);
+  const csv = '\ufeff' + [header, ...dados].map((r) => r.map(escape).join(',')).join('\n');
+  baixarBlob(
+    new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+    `notas-banca-por-professor-${new Date().toISOString().slice(0, 10)}.csv`
+  );
+}
+
+/** Notas da banca agrupadas pelo professor que avaliou cada banca. */
+const NotasPorProfessor: React.FC = () => {
+  const { showToast } = useToast();
+  const [linhas, setLinhas] = useState<AvaliacaoBancaComProfessor[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [professorFiltro, setProfessorFiltro] = useState('');
+  const [diaFiltro, setDiaFiltro] = useState('');
+  const [aberto, setAberto] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiRequest<AvaliacaoBancaComProfessor[]>('/banca/por-professor')
+      .then((r) => setLinhas(Array.isArray(r) ? r : []))
+      .catch((err) => showToast(err.message || 'Erro ao carregar as notas por professor.', 'error'))
+      .finally(() => setCarregando(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const chave = (a: AvaliacaoBancaComProfessor) => (a.professor_id != null ? String(a.professor_id) : SEM_VINCULO);
+
+  const professores = useMemo(() => {
+    const m = new Map<string, { nome: string; email: string | null; itens: AvaliacaoBancaComProfessor[] }>();
+    linhas
+      .filter((a) => diaFiltro === '' || a.dia === diaFiltro)
+      .forEach((a) => {
+        const k = chave(a);
+        const atual = m.get(k) || { nome: a.professor_nome ?? 'Sem vínculo com docente', email: a.professor_email, itens: [] };
+        atual.itens.push(a);
+        m.set(k, atual);
+      });
+    return Array.from(m.entries()).sort(([ka, a], [kb, b]) =>
+      ka === SEM_VINCULO ? 1 : kb === SEM_VINCULO ? -1 : a.nome.localeCompare(b.nome, 'pt-BR'));
+  }, [linhas, diaFiltro]);
+
+  const dias = useMemo(() => Array.from(new Set(linhas.map((a) => a.dia).filter(Boolean) as string[])).sort(), [linhas]);
+  const visiveis = professores.filter(([k]) => professorFiltro === '' || k === professorFiltro);
+  const semVinculo = linhas.filter((a) => a.professor_id == null).length;
+
+  if (carregando) {
+    return (
+      <div className="flex items-center gap-2 text-muted" style={{ padding: '2rem' }}>
+        <Loader2 size={18} className="animate-spin" /> Carregando as notas por professor...
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="card mb-4" style={{ padding: '0.85rem 1rem' }}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Filter size={18} className="text-muted" />
+          <select className="form-control" style={{ minWidth: '220px', flex: 2 }} value={professorFiltro}
+            onChange={(e) => setProfessorFiltro(e.target.value)}>
+            <option value="">Todos os professores</option>
+            {professores.map(([k, p]) => (
+              <option key={k} value={k}>{p.nome} ({p.itens.length})</option>
+            ))}
+          </select>
+          <select className="form-control" style={{ minWidth: '170px', flex: 1 }} value={diaFiltro}
+            onChange={(e) => setDiaFiltro(e.target.value)}>
+            <option value="">Todos os dias</option>
+            {dias.map((d) => (
+              <option key={d} value={d}>{rotuloDiaBanca(d)}</option>
+            ))}
+          </select>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={!visiveis.length}
+            onClick={() => exportarCsvPorProfessor(visiveis.flatMap(([, p]) => p.itens))}>
+            <Download size={14} /> Exportar CSV
+          </button>
+        </div>
+      </div>
+
+      <p className="text-muted text-sm mb-2">
+        {professores.filter(([k]) => k !== SEM_VINCULO).length} professores avaliaram bancas. O formulário público não
+        exige login: cada avaliação é ligada ao docente pelo e-mail cadastrado ou, quando ele usou e-mail pessoal, pelo
+        nome digitado (inclusive os nomes registrados na auditoria do link público).
+        {semVinculo > 0 && ` ${semVinculo} ${semVinculo === 1 ? 'avaliação ficou' : 'avaliações ficaram'} sem vínculo.`}
+      </p>
+
+      {visiveis.length === 0 ? (
+        <div className="card text-center py-8">
+          <UserCheck size={36} className="text-muted mb-2" style={{ margin: '0 auto' }} />
+          <h3 className="font-bold">Nenhuma avaliação da banca ainda</h3>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gap: '0.75rem' }}>
+          {visiveis.map(([k, p]) => {
+            const bancas = Array.from(new Set(p.itens.map(rotuloBanca)));
+            const media = p.itens.reduce((s, a) => s + notaDaAvaliacaoProfessor(a), 0) / p.itens.length;
+            const pessoais = Array.from(new Set(
+              p.itens.filter((a) => a.vinculo === 'nome' || a.vinculo === 'nome_parcial')
+                .map((a) => `${a.avaliador_email} (${ROTULO_VINCULO[a.vinculo!]}${a.vinculo_confirmado ? '' : ' — provável, não aparece para o professor'})`)
+            ));
+            const expandido = aberto === k || professorFiltro === k;
+            return (
+              <div key={k} className="card" style={{ padding: '0.85rem 1rem' }}>
+                <div className="flex flex-wrap items-center justify-between gap-2"
+                  style={{ cursor: 'pointer' }} onClick={() => setAberto(aberto === k ? null : k)}>
+                  <div>
+                    <strong>{p.nome}</strong>
+                    {p.email && <span className="text-muted text-sm"> · {p.email}</span>}
+                    <div className="text-muted text-sm">
+                      {bancas.length} {bancas.length === 1 ? 'banca' : 'bancas'}: {bancas.join('; ')}
+                    </div>
+                    {pessoais.length > 0 && (
+                      <div className="text-muted text-sm">Vinculado {pessoais.join('; ')}</div>
+                    )}
+                    {k === SEM_VINCULO && (
+                      <div className="text-muted text-sm">
+                        E-mail e nome digitados não correspondem a um único docente cadastrado.
+                      </div>
+                    )}
+                  </div>
+                  <div className="text-sm" style={{ textAlign: 'right' }}>
+                    <div><strong>{p.itens.length}</strong> {p.itens.length === 1 ? 'grupo avaliado' : 'grupos avaliados'}</div>
+                    <div>Média: <strong>{formatarNota(media)}</strong></div>
+                  </div>
+                </div>
+                {expandido && (
+                  <div className="mt-3">
+                    <TabelaAvaliacoesPorBanca linhas={p.itens} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const NotasBancaAdminView: React.FC = () => {
   const { showToast } = useToast();
-  const [aba, setAba] = useState<'notas' | 'avaliar' | 'auditoria'>('notas');
+  const [aba, setAba] = useState<'notas' | 'professores' | 'avaliar' | 'auditoria'>('notas');
   const [token, setToken] = useState<string | null>(null);
 
   useEffect(() => {
@@ -498,6 +666,10 @@ export const NotasBancaAdminView: React.FC = () => {
           className={`btn btn-sm ${aba === 'notas' ? 'btn-primary' : 'btn-secondary'}`}>
           <ClipboardList size={16} /> Notas
         </button>
+        <button type="button" onClick={() => setAba('professores')}
+          className={`btn btn-sm ${aba === 'professores' ? 'btn-primary' : 'btn-secondary'}`}>
+          <UserCheck size={16} /> Por professor
+        </button>
         <button type="button" onClick={() => setAba('avaliar')}
           className={`btn btn-sm ${aba === 'avaliar' ? 'btn-primary' : 'btn-secondary'}`}>
           <Star size={16} /> Avaliar
@@ -508,6 +680,7 @@ export const NotasBancaAdminView: React.FC = () => {
         </button>
       </div>
       {aba === 'notas' && <NotasBanca />}
+      {aba === 'professores' && <NotasPorProfessor />}
       {aba === 'avaliar' && <AvaliacaoBancaPainel mostrarCabecalho={false} />}
       {aba === 'auditoria' && <AuditoriaLinkPublico />}
     </div>

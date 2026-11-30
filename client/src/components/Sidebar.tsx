@@ -74,6 +74,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentRoute, navigate, aberto
     { path: '/professor/calendario', label: 'Calendário de Prazos', icon: Calendar },
     { path: '/professor/pbls-grupos', label: 'PBLs dos Meus Grupos', icon: Users },
     { path: '/professor/autoavaliacao-grupos', label: 'Autoavaliação dos Grupos que Participo', icon: Star },
+    { path: '/professor/notas-banca', label: 'Minhas Notas da Banca', icon: ClipboardCheck },
     { path: '/professor/materiais', label: 'Materiais Recebidos', icon: FolderOpen }
   ];
 

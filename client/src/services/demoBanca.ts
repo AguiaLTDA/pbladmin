@@ -171,6 +171,26 @@ export function responderBancaDemo(endpoint: string, options: RequestInit): unkn
   if (endpoint === '/banca/link-publico') return { token: TOKEN_DEMO };
   if (endpoint === '/banca/auditoria-publica') return carregarAuditoria();
   if (endpoint === '/banca/avaliacoes') return carregar();
+  // Demo: cada e-mail de avaliador vira um "docente" fictício (sem a tabela de usuários).
+  if (endpoint === '/banca/por-professor' || endpoint === '/banca/minhas-notas') {
+    const ids = new Map<string, number>();
+    const eu = usuarioAtual();
+    const linhas = carregar().map((a) => {
+      const email = (a.avaliador_email || '').toLowerCase();
+      if (!ids.has(email)) ids.set(email, a.avaliador_id ?? 1000 + ids.size);
+      return {
+        ...a,
+        professor_id: ids.get(email)!,
+        professor_nome: a.avaliador_nome,
+        professor_email: a.avaliador_email,
+        vinculo: a.avaliador_id != null ? 'login' : 'email',
+        vinculo_confirmado: true
+      };
+    });
+    return endpoint === '/banca/minhas-notas'
+      ? linhas.filter((a) => a.avaliador_id === eu.id || a.avaliador_email?.toLowerCase() === eu.email.toLowerCase())
+      : linhas;
+  }
   if (endpoint === '/banca/minhas') {
     const eu = usuarioAtual();
     return carregar()
