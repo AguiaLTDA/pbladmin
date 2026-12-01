@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { queryAsync, runAsync, getAsync } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { carregarAutoavaliacoes, gerarPlanilhaAutoavaliacao } from '../services/planilhaAutoavaliacao';
 
 interface JanelaRow {
   id: number;
@@ -353,5 +354,19 @@ export async function listarStatusAutoavaliacao(req: AuthenticatedRequest, res: 
   } catch (err) {
     console.error('Erro ao listar status da autoavaliação:', err);
     return res.status(500).json({ message: 'Erro ao carregar o panorama da autoavaliação.' });
+  }
+}
+
+/** ADMIN: planilha da autoavaliação (por grupo e por aluno), sem identificar quem deu cada nota. */
+export async function exportarAutoavaliacaoExcel(req: AuthenticatedRequest, res: Response) {
+  try {
+    const planilha = await gerarPlanilhaAutoavaliacao(await carregarAutoavaliacoes());
+    const data = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="autoavaliacao-grupos-${data}.xlsx"`);
+    return res.send(planilha);
+  } catch (err) {
+    console.error('Erro ao exportar a autoavaliação:', err);
+    return res.status(500).json({ message: 'Erro ao exportar a autoavaliação em Excel.' });
   }
 }

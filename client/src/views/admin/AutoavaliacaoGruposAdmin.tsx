@@ -3,6 +3,7 @@ import { PainelAutoavaliacaoGrupos } from '../../components/PainelAutoavaliacaoG
 
 export const AutoavaliacaoGruposAdminView: React.FC = () => (
   <PainelAutoavaliacaoGrupos
+    permitirExportar
     titulo="Autoavaliação dos Grupos"
     descricao="Quem já avaliou a desenvoltura dos colegas de grupo, em toda a instituição. Segmentado por curso, turma e grupo."
   />
