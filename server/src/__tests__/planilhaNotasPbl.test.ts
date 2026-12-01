@@ -17,6 +17,7 @@ const grupo: LinhaGrupoPbl = {
   nota_banca: null,
   avaliacoes_banca: 0,
   nota_total: 0.8,
+  nota_devolutiva: null,
   nao_contribuiram: '',
   pendencias: ['Sem banca']
 };

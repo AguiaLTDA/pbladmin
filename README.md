@@ -83,6 +83,30 @@ Avaliações de reenvios elegíveis feitas com desconto são restauradas, preser
 a nota oral. As demais avaliações elegíveis recebem o desconto uma única vez,
 com a nota original preservada para futuras edições. A demonstração local também usa 15/11.
 
+## Minhas Notas e devolutivas do PBL escrito
+
+A aba **Minhas Notas** do aluno mostra a nota do grupo: PBL escrito, PBL oral
+(média das avaliações da banca) e nota final, os mesmos números da página
+**Notas do PBL** do admin. Também mostra a devolutiva do PBL escrito do grupo, com
+critérios, parecer, pontos fortes e a melhorar, as perguntas do caso e o PDF. A nota
+e a devolutiva são do grupo, iguais para todos os integrantes. Nada aparece antes
+de o admin clicar em **Divulgar aos alunos** na página Notas do PBL, por período.
+
+As devolutivas (um PDF por grupo, com o código `PBL-MAT-…` no nome) entram com o
+script abaixo, rodado com o `.env` do ambiente de destino, pois ele usa o banco e
+o Google Drive. Sem `--aplicar`, o script só mostra o que faria. Com `--aplicar`,
+envia os PDFs ao Drive, guarda o conteúdo e grava a nota escrita nas entregas que
+ainda não têm nota. Nota já lançada não muda: se divergir da devolutiva, o script
+avisa e a página do admin marca a pendência "Devolutiva diverge da nota lançada".
+O script pode ser repetido sem duplicar arquivos. Os PDFs têm dados de alunos:
+mantenha a pasta fora do repositório.
+
+```bash
+cd server
+npx tsx src/scripts/importarDevolutivas.ts /caminho/feedbacks_pbl_escrito
+npx tsx src/scripts/importarDevolutivas.ts /caminho/feedbacks_pbl_escrito --aplicar
+```
+
 ## 🔑 Acesso à Demonstração
 
 As credenciais dos perfis de demonstração (Administrador, Professor e Aluno)

@@ -325,6 +325,47 @@ export async function runMigrations() {
     `CREATE INDEX IF NOT EXISTS idx_banca_publica_auditoria_data ON banca_publica_auditoria(criado_em DESC)`
   );
 
+  // Devolutiva do PBL escrito de cada grupo (PDF da coordenação importado por
+  // scripts/importarDevolutivas.ts). O PDF fica no Drive (arquivo_id) e o conteúdo
+  // lido dele fica aqui, para a aba "Minhas notas" do aluno mostrar na tela.
+  await runAsync(
+    `CREATE TABLE IF NOT EXISTS devolutivas_pbl (
+       id SERIAL PRIMARY KEY,
+       grupo_id INTEGER NOT NULL REFERENCES grupos(id),
+       atividade_id INTEGER NOT NULL REFERENCES atividades_pbl(id),
+       entrega_id INTEGER REFERENCES entregas(id),
+       arquivo_id INTEGER REFERENCES arquivos(id),
+       hash_md5 TEXT,
+       nota_escrita DOUBLE PRECISION NOT NULL,
+       nota_antes_desconto DOUBLE PRECISION NOT NULL,
+       desconto DOUBLE PRECISION NOT NULL DEFAULT 0,
+       criterios JSONB NOT NULL DEFAULT '[]',
+       parecer TEXT,
+       justificativa TEXT,
+       itens JSONB NOT NULL DEFAULT '[]',
+       pontos_fortes JSONB NOT NULL DEFAULT '[]',
+       pontos_melhorar JSONB NOT NULL DEFAULT '[]',
+       arquivo_avaliado TEXT,
+       data_envio_texto TEXT,
+       importado_por INTEGER REFERENCES usuarios(id),
+       criado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+       atualizado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+     )`
+  );
+  await runAsync(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_devolutivas_pbl_grupo_atividade ON devolutivas_pbl(grupo_id, atividade_id)`
+  );
+
+  // Divulgação das notas do PBL aos alunos, por período letivo: enquanto não houver
+  // linha para o período, a aba "Minhas notas" diz que as notas ainda não saíram.
+  await runAsync(
+    `CREATE TABLE IF NOT EXISTS divulgacao_notas_pbl (
+       periodo_letivo_id INTEGER PRIMARY KEY REFERENCES periodos_letivos(id),
+       divulgado_em TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+       divulgado_por INTEGER REFERENCES usuarios(id)
+     )`
+  );
+
   for (const janela of AUTOAVALIACAO_JANELAS_PADRAO) {
     await runAsync(
       `INSERT INTO autoavaliacao_janelas (rodada, titulo, abre_em, fecha_em)

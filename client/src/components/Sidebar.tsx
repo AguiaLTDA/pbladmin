@@ -84,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentRoute, navigate, aberto
     { path: '/aluno/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { path: '/aluno/atividades', label: 'Minhas Atividades', icon: GraduationCap },
     { path: '/aluno/grupo', label: 'Meus Grupos PBL', icon: Users },
+    { path: '/aluno/notas', label: 'Minhas Notas', icon: Award },
     { path: '/aluno/autoavaliacao', label: 'Autoavaliação do Grupo', icon: Star },
     { path: '/aluno/calendario', label: 'Calendário de Prazos', icon: Calendar },
     { path: '/aluno/contexto', label: 'Meu Contexto Profissional', icon: Briefcase }

@@ -124,11 +124,11 @@ export const MinhasAtividadesAlunoView: React.FC<Props> = ({ navigate }) => {
                     </div>
                   )}
 
-                  {act.nota_total !== undefined && act.liberado_aluno === 1 && (
+                  {act.liberado_aluno === 1 && (
                     <div className="p-2 mb-3" style={{ background: '#dcfce7', borderRadius: '6px', color: '#15803d', fontWeight: 'bold', fontSize: '0.85rem' }}>
-                      {act.nota_total == null
+                      {act.nota_escrita == null
                         ? 'Comentário de revisão do PBL escrito liberado'
-                        : <>{act.nota_oral == null ? 'Nota parcial liberada (só escrita, oral após a apresentação)' : 'Nota Final Liberada'}: {act.nota_total.toFixed(2)} pts</>}
+                        : <>Nota escrita liberada: {Number(act.nota_escrita).toFixed(2)} pts · oral e final em Minhas Notas</>}
                     </div>
                   )}
 

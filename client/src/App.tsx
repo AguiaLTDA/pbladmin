@@ -44,6 +44,7 @@ import { PanoramaContextosAlunos } from './components/PanoramaContextosAlunos';
 import { AlunosRelacionadosProfessorView } from './views/professor/AlunosRelacionadosProfessor';
 import { ContextoAlunoView } from './views/aluno/ContextoAluno';
 import { AutoavaliacaoAlunoView } from './views/aluno/AutoavaliacaoAluno';
+import { MinhasNotasAlunoView } from './views/aluno/MinhasNotasAluno';
 import { AutoavaliacaoGruposProfessorView } from './views/professor/AutoavaliacaoGruposProfessor';
 import { AutoavaliacaoGruposAdminView } from './views/admin/AutoavaliacaoGruposAdmin';
 import { NotasBancaAdminView } from './views/admin/NotasBancaAdmin';
@@ -219,6 +220,7 @@ export const App: React.FC = () => {
       if (currentRoute === '/aluno/grupo') return <MeuGrupoAlunoView />;
       if (currentRoute === '/aluno/contexto') return <ContextoAlunoView />;
       if (currentRoute === '/aluno/autoavaliacao') return <AutoavaliacaoAlunoView />;
+      if (currentRoute === '/aluno/notas') return <MinhasNotasAlunoView />;
       if (currentRoute === '/aluno/calendario') return <CalendarioPrazosAlunoView navigate={navigate} />;
       if (currentRoute.startsWith('/aluno/atividade/')) {
         const id = currentRoute.split('/aluno/atividade/')[1];

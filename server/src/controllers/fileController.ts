@@ -10,6 +10,7 @@ import { uploadToDrive, downloadFromDrive, moverParaExcluidosNoDrive } from '../
 import { calculateAudiencePreview, saveSegmentationAndTargetStudents } from '../services/segmentation';
 import { getPrazoPblEscrito, INSTRUCOES_PBL_1, repararPblsInformativosDeGrupo } from '../services/groupPblSubmission';
 import { studentDeliveryCte } from '../services/studentGroupDelivery';
+import { alunoPodeBaixarDevolutiva } from '../services/notasAluno';
 
 // Arquivos ficam em buffer só até serem enviados ao Google Drive — nada é gravado em disco local.
 const storage = multer.memoryStorage();
@@ -143,7 +144,7 @@ export async function downloadFile(req: AuthenticatedRequest, res: Response) {
         [user.id, user.id, id]
       );
 
-      if (!isOwner && !isActivityFile && !isSharedSubmissionFile) {
+      if (!isOwner && !isActivityFile && !isSharedSubmissionFile && !(await alunoPodeBaixarDevolutiva(user.id, Number(id)))) {
         return res.status(403).json({ message: 'Acesso negado para este arquivo.' });
       }
     }

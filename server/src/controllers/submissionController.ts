@@ -9,6 +9,7 @@ import { professorAlcancaAtividade } from '../services/horarioImport';
 import { calculatePblWrittenPenalty, canResubmitEarlyPblWrittenSubmission, PBL_WRITTEN_RESUBMISSION_END } from '../services/pblWrittenPenalty';
 import { SLIDES_PRESENTATION_DEADLINE, SLIDES_PRESENTATION_NATURE } from '../services/slidesPresentationDelivery';
 import { entregaGrupoTurmaJoins, studentDeliveryCte } from '../services/studentGroupDelivery';
+import { periodoDivulgado, semNotasAntesDaDivulgacao, sqlPeriodoDivulgado } from '../services/notasAluno';
 import { aplicaEscalaPbl, NOTA_MAXIMA_ESCRITA_PBL, NOTA_MAXIMA_ORAL_PBL } from '../config/escalaNotasPbl';
 
 // --- STUDENT PORTAL ENDPOINTS ---
@@ -28,7 +29,8 @@ export async function getStudentActivities(req: AuthenticatedRequest, res: Respo
              pub.prazo_entrega, pub.status_publicacao,
              ent.id as entrega_id, ent.status as entrega_status, ent.data_envio, ent.comprovante_hash,
              ent.entrega_compartilhada, ent.enviado_por_nome,
-             fb.nota_total, fb.nota_oral, fb.liberado_aluno
+             CASE WHEN ${sqlPeriodoDivulgado('a.periodo_letivo_id')} THEN fb.nota_escrita END AS nota_escrita,
+             fb.liberado_aluno
       FROM alunos_segmentados als
       JOIN atividades_pbl a ON als.atividade_id = a.id
       JOIN publicacoes pub ON a.id = pub.atividade_id
@@ -164,6 +166,7 @@ export async function getStudentActivityDetails(req: AuthenticatedRequest, res: 
          WHERE fb.entrega_id = ? AND fb.liberado_aluno = 1`,
         [entrega.id]
       );
+      if (feedback) feedback = semNotasAntesDaDivulgacao(feedback, await periodoDivulgado(act.periodo_letivo_id));
 
       arquivosEntrega = await queryAsync(
         `SELECT ar.id, ar.nome_original, ar.tamanho_bytes, ar.mime_type 

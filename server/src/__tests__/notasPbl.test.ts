@@ -81,6 +81,21 @@ describe('consolidação das notas do PBL', () => {
     expect(caio.pendencias).toEqual(['Sem entrega do PBL escrito', 'Sem banca']);
   });
 
+  it('marca o grupo cuja devolutiva importada diverge da nota lançada', () => {
+    const comDevolutiva = consolidarNotasPbl(matriculas, entregas, avaliacoes, [
+      { grupo_id: 1, nota_escrita: 0.8 },
+      { grupo_id: 77, nota_escrita: 0.4 }
+    ]);
+    expect(comDevolutiva.grupos.find((g) => g.grupo_id === 1)).toMatchObject({ nota_devolutiva: 0.8, pendencias: [] });
+    const grupo77 = consolidarNotasPbl([matricula(8, 'Gil', 77)], entregas, avaliacoes, [{ grupo_id: 77, nota_escrita: 0.4 }]);
+    expect(grupo77.alunos[0]).toMatchObject({
+      nota_escrita: 1,
+      nota_devolutiva: 0.4,
+      pendencias: ['Devolutiva diverge da nota lançada']
+    });
+    expect(r.grupos[0].nota_devolutiva).toBeNull();
+  });
+
   it('total usa só a banca quando a escrita falta', () => {
     const so = consolidarNotasPbl([matricula(9, 'Duda', 5)], [], [avaliacao(9, 5, 1.234)]);
     expect(so.alunos[0]).toMatchObject({ nota_banca: 1.23, nota_total: 1.23 });

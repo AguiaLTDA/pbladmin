@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/auth';
+import { carregarNotasDoAluno, definirDivulgacao, listarDivulgacoes } from '../services/notasAluno';
 import { carregarNotasPbl } from '../services/notasPbl';
 import { gerarPlanilhaNotasPbl } from '../services/planilhaNotasPbl';
 
@@ -34,5 +35,40 @@ export async function exportarNotasPblExcel(req: AuthenticatedRequest, res: Resp
   } catch (err) {
     console.error('Erro ao exportar as notas do PBL:', err);
     return res.status(500).json({ message: 'Erro ao exportar as notas do PBL em Excel.' });
+  }
+}
+
+/** Aba "Minhas notas" do aluno: notas e devolutiva do grupo, se o período já foi divulgado. */
+export async function minhasNotasPbl(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Não autenticado.' });
+    return res.json(await carregarNotasDoAluno(req.user.id));
+  } catch (err) {
+    console.error('Erro ao carregar as notas do aluno:', err);
+    return res.status(500).json({ message: 'Erro ao carregar suas notas.' });
+  }
+}
+
+export async function listarDivulgacaoNotasPbl(_req: AuthenticatedRequest, res: Response) {
+  try {
+    return res.json(await listarDivulgacoes());
+  } catch (err) {
+    console.error('Erro ao listar a divulgação das notas do PBL:', err);
+    return res.status(500).json({ message: 'Erro ao carregar a divulgação das notas.' });
+  }
+}
+
+export async function definirDivulgacaoNotasPbl(req: AuthenticatedRequest, res: Response) {
+  const periodoId = idPositivo(req.params.periodoId);
+  if (!req.user) return res.status(401).json({ message: 'Não autenticado.' });
+  if (!periodoId || typeof req.body?.divulgar !== 'boolean') {
+    return res.status(400).json({ message: 'Informe o período e se as notas devem ser divulgadas.' });
+  }
+  try {
+    await definirDivulgacao(periodoId, req.body.divulgar, req.user.id);
+    return res.json(await listarDivulgacoes());
+  } catch (err) {
+    console.error('Erro ao definir a divulgação das notas do PBL:', err);
+    return res.status(500).json({ message: 'Erro ao salvar a divulgação das notas.' });
   }
 }

@@ -280,6 +280,9 @@ router.get('/reports/general', authenticateToken, requireRole('ADMIN'), reportCt
 router.get('/reports/export/csv', authenticateToken, requireRole('ADMIN'), reportCtrl.exportReportCSV);
 router.get('/notas-pbl', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarNotasPbl);
 router.get('/notas-pbl/export.xlsx', authenticateToken, requireRole('ADMIN'), notasPblCtrl.exportarNotasPblExcel);
+router.get('/notas-pbl/divulgacao', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarDivulgacaoNotasPbl);
+router.put('/notas-pbl/divulgacao/:periodoId', authenticateToken, requireRole('ADMIN'), notasPblCtrl.definirDivulgacaoNotasPbl);
+router.get('/aluno/notas-pbl', authenticateToken, requireRole('ALUNO'), notasPblCtrl.minhasNotasPbl);
 
 // --- NOTIFICATIONS & AUDIT ---
 router.get('/notifications', authenticateToken, notifCtrl.listNotifications);
