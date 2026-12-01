@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { apiRequest, baixarArquivoAutenticado } from '../../services/api';
+import { apiRequest, baixarArquivoAutenticado, baixarZipEntregas } from '../../services/api';
 import { MedalhaContexto } from '../../components/MedalhaContexto';
 import { PBLActivity, StudentSubmission, SubmissionFile, EntregaExcluida } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { VisualizadorArquivo } from '../../components/VisualizadorArquivo';
-import { Award, Download, Eye, FileText, BookOpen, Trash2, RotateCcw, Search, X } from 'lucide-react';
+import { Award, Download, Eye, FileText, BookOpen, Trash2, RotateCcw, Search, X, FolderDown } from 'lucide-react';
 
 interface ArquivoOrientativo extends SubmissionFile {
   aprovado_pelo_admin?: number;
@@ -88,6 +88,7 @@ export const EntregasProfessorView: React.FC = () => {
   const [observacoes, setObservacoes] = useState('');
   const [liberadoAluno, setLiberadoAluno] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [baixandoZip, setBaixandoZip] = useState(false);
   useEffect(() => {
     apiRequest<PBLActivity[]>('/pbl/activities')
       .then((res) => {
@@ -251,6 +252,23 @@ export const EntregasProfessorView: React.FC = () => {
     }
   };
 
+  // ADMIN: baixa num ZIP só as entregas que a lista está mostrando (respeita os filtros).
+  const totalArquivosVisiveis = linhas.reduce((soma, { sub }) => soma + (sub.arquivos?.length || 0), 0);
+  const baixarZip = async () => {
+    // Vão todas as entregas da lista: as sem arquivo também entram na planilha ENTREGAS.csv.
+    const ids = linhas.map(({ sub }) => sub.id);
+    if (ids.length === 0) return;
+    setBaixandoZip(true);
+    showToast(`Preparando o ZIP com ${totalArquivosVisiveis} ${totalArquivosVisiveis === 1 ? 'arquivo' : 'arquivos'}. Pode levar alguns minutos.`, 'info');
+    try {
+      await baixarZipEntregas(ids, `entregas-pbl-${new Date().toISOString().slice(0, 10)}.zip`);
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível gerar o ZIP das entregas.', 'error');
+    } finally {
+      setBaixandoZip(false);
+    }
+  };
+
   const baixarArquivo = async (arquivo: SubmissionFile) => {
     try {
       await baixarArquivoAutenticado(arquivo.id, arquivo.nome_original);
@@ -327,7 +345,20 @@ export const EntregasProfessorView: React.FC = () => {
           </div>
           {activeFilters && <button type="button" onClick={clearFilters} className="btn btn-secondary" aria-label="Limpar filtros"><X size={15} /> Limpar filtros</button>}
         </div>
-        <div className="text-muted text-sm mt-2" aria-live="polite">{loading ? 'Carregando arquivos…' : `${linhas.length} ${linhas.length === 1 ? 'resultado' : 'resultados'}`}</div>
+        <div className="flex items-center justify-between gap-2 mt-2" style={{ flexWrap: 'wrap' }}>
+          <div className="text-muted text-sm" aria-live="polite">{loading ? 'Carregando arquivos…' : `${linhas.length} ${linhas.length === 1 ? 'resultado' : 'resultados'}`}</div>
+          {isAdmin && !loading && (
+            <button
+              type="button"
+              onClick={baixarZip}
+              disabled={baixandoZip || linhas.length === 0}
+              className="btn btn-secondary btn-sm"
+              title="Baixa num único ZIP os arquivos das entregas listadas abaixo, organizados por turma e grupo, com a planilha ENTREGAS.csv de notas e comentários de revisão"
+            >
+              <FolderDown size={15} /> {baixandoZip ? 'Gerando ZIP…' : `Baixar todas as entregas (ZIP) · ${totalArquivosVisiveis} ${totalArquivosVisiveis === 1 ? 'arquivo' : 'arquivos'}`}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 1. Material orientativo do PBL, revisado dentro da plataforma */}
