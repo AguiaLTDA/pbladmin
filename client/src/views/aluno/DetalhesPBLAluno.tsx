@@ -78,7 +78,7 @@ export const DetalhesPBLAlunoView: React.FC<Props> = ({ activityId, navigate }) 
     return <div className="p-4 text-center text-muted">Carregando detalhes da atividade PBL...</div>;
   }
 
-  const { atividade, versao, etapas, arquivos, entrega, feedback, turmaId, grupoId, podeReenviar } = data;
+  const { atividade, versao, etapas, arquivos, entrega, feedback, devolutiva, turmaId, grupoId, podeReenviar } = data;
 
   // O atalho "enviar para grupo" cria a atividade so com o PDF: cenario, problema
   // central, objetivos, etapas e criterios ficam vazios. Renderizar os titulos
@@ -199,6 +199,36 @@ export const DetalhesPBLAlunoView: React.FC<Props> = ({ activityId, navigate }) 
         <h2 style={{ fontSize: '1.5rem', marginBottom: '0.5rem' }}>{atividade.titulo}</h2>
         <span className="text-sm text-muted">Professor Responsável: {atividade.professor_nome}</span>
       </div>
+
+      {/* Devolutiva do PBL escrito enviada pela coordenação (vale para o grupo inteiro) */}
+      {devolutiva && (
+        <div className="card mb-4" style={{ border: '2px solid var(--primary)' }}>
+          <div className="flex items-center gap-2 mb-1 font-bold" style={{ fontSize: '1.05rem' }}>
+            <Award size={20} color="var(--primary)" />
+            <span>Devolutiva do PBL escrito</span>
+          </div>
+          <p className="text-sm text-muted mb-3">
+            Parecer sobre o relatório entregue pelo seu grupo, com o que foi bem feito e o que pode melhorar.
+          </p>
+          <div className="flex items-center justify-between p-2" style={{ background: 'var(--bg-main)', borderRadius: '6px', border: '1px solid var(--border-color)', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div className="flex items-center gap-2 text-sm">
+              <FileText size={16} color="var(--primary)" />
+              <span>{devolutiva.nome_original}</span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setArquivoEmFoco({ id: devolutiva.id, nome: devolutiva.nome_original, mime: devolutiva.mime_type })}
+                className="btn btn-sm btn-primary"
+              >
+                <Eye size={14} /> Ver devolutiva
+              </button>
+              <button onClick={() => baixar(devolutiva.id, devolutiva.nome_original)} className="btn btn-sm btn-secondary">
+                <Download size={14} /> Baixar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Resultado & Feedback Liberado pelo Docente */}
       {feedback && !isSlidesDelivery && (

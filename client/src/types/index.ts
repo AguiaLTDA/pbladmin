@@ -185,6 +185,10 @@ export interface StudentSubmission {
   nota_total?: number;
   observacoes?: string;
   liberado_aluno?: number;
+  /** Devolutiva do PBL escrito da atividade do grupo, quando a coordenação já enviou. */
+  devolutiva_arquivo_id?: number | null;
+  devolutiva_nome?: string | null;
+  devolutiva_tamanho?: number | null;
 }
 
 /** Entrega na lixeira da coordenadoria (exclusão lógica, restaurável). */

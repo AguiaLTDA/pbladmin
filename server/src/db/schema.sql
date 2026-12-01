@@ -317,6 +317,19 @@ CREATE TABLE IF NOT EXISTS arquivos_institucionais (
   FOREIGN KEY (atualizado_por) REFERENCES usuarios(id)
 );
 
+-- 13.3 Devolutiva do PBL escrito: um PDF por atividade (cada grupo tem a sua).
+-- Fica visível aos alunos da atividade e aos professores que a alcançam.
+CREATE TABLE IF NOT EXISTS devolutivas_atividades (
+  id SERIAL PRIMARY KEY,
+  atividade_id INTEGER NOT NULL UNIQUE,
+  arquivo_id INTEGER NOT NULL,
+  enviado_por INTEGER,
+  enviado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (atividade_id) REFERENCES atividades_pbl(id),
+  FOREIGN KEY (arquivo_id) REFERENCES arquivos(id),
+  FOREIGN KEY (enviado_por) REFERENCES usuarios(id)
+);
+
 -- 14. Anexos das Versões de Atividades
 CREATE TABLE IF NOT EXISTS arquivos_atividades (
   id SERIAL PRIMARY KEY,

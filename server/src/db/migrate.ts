@@ -325,6 +325,21 @@ export async function runMigrations() {
     `CREATE INDEX IF NOT EXISTS idx_banca_publica_auditoria_data ON banca_publica_auditoria(criado_em DESC)`
   );
 
+  // Devolutiva do PBL escrito: um PDF por atividade de grupo, enviado pela
+  // coordenação e visível aos alunos do grupo e aos professores da turma.
+  await runAsync(
+    `CREATE TABLE IF NOT EXISTS devolutivas_atividades (
+       id SERIAL PRIMARY KEY,
+       atividade_id INTEGER NOT NULL UNIQUE,
+       arquivo_id INTEGER NOT NULL,
+       enviado_por INTEGER,
+       enviado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+       FOREIGN KEY (atividade_id) REFERENCES atividades_pbl(id),
+       FOREIGN KEY (arquivo_id) REFERENCES arquivos(id),
+       FOREIGN KEY (enviado_por) REFERENCES usuarios(id)
+     )`
+  );
+
   for (const janela of AUTOAVALIACAO_JANELAS_PADRAO) {
     await runAsync(
       `INSERT INTO autoavaliacao_janelas (rodada, titulo, abre_em, fecha_em)
