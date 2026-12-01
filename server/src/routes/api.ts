@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import * as authCtrl from '../controllers/authController';
@@ -284,6 +285,13 @@ router.get('/notas-pbl/export.xlsx', authenticateToken, requireRole('ADMIN'), no
 router.get('/notas-pbl/divulgacao', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarDivulgacaoNotasPbl);
 router.put('/notas-pbl/divulgacao/:periodoId', authenticateToken, requireRole('ADMIN'), notasPblCtrl.definirDivulgacaoNotasPbl);
 router.get('/aluno/notas-pbl', authenticateToken, requireRole('ALUNO'), notasPblCtrl.minhasNotasPbl);
+// Devolutivas do PBL escrito: até 100 PDFs por envio, só em memória até irem ao Drive.
+const uploadDevolutivas = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 100 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf'))
+}).array('pdfs', 100);
+router.post('/notas-pbl/devolutivas/importar', authenticateToken, requireRole('ADMIN'), uploadDevolutivas, notasPblCtrl.importarDevolutivasPbl);
 
 // --- NOTIFICATIONS & AUDIT ---
 router.get('/notifications', authenticateToken, notifCtrl.listNotifications);

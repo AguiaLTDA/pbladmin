@@ -18,9 +18,7 @@ import path from 'path';
 import { getAsync } from '../config/db';
 import { initAndSeedDb } from '../db/seed';
 import { runMigrations } from '../db/migrate';
-import { interpretarDevolutiva } from '../services/devolutivaPbl';
-import { extrairLinhasPdf } from '../services/devolutivaPdf';
-import { aplicarImportacao, planejarImportacao, type DevolutivaLida } from '../services/importacaoDevolutivas';
+import { aplicarImportacao, codigosRepetidos, lerDevolutivas, planejarImportacao } from '../services/importacaoDevolutivas';
 
 const fmt = (n: number | null | undefined) => (n == null ? '—' : Number(n).toFixed(2).replace('.', ','));
 
@@ -42,21 +40,12 @@ async function main() {
     throw new Error('Informe a pasta com os PDFs: npx tsx src/scripts/importarDevolutivas.ts <pasta> [--aplicar]');
   }
 
-  const lidas: DevolutivaLida[] = [];
-  let falhas = 0;
-  for (const arquivo of listarPdfs(path.resolve(pasta))) {
-    try {
-      lidas.push({ arquivo, devolutiva: interpretarDevolutiva(await extrairLinhasPdf(fs.readFileSync(arquivo))) });
-    } catch (err) {
-      falhas += 1;
-      console.error(`NÃO LIDO  ${path.basename(arquivo)}: ${(err as Error).message}`);
-    }
-  }
-  const repetidos = lidas.filter((l, i) => lidas.findIndex((o) => o.devolutiva.codigo === l.devolutiva.codigo) !== i);
-  if (repetidos.length) {
-    throw new Error(`Há mais de um PDF para: ${[...new Set(repetidos.map((r) => r.devolutiva.codigo))].join(', ')}.`);
-  }
-  console.log(`${lidas.length} devolutiva(s) lida(s)${falhas ? `, ${falhas} com erro` : ''}.`);
+  const caminhos = listarPdfs(path.resolve(pasta));
+  const { lidas, falhas } = await lerDevolutivas(caminhos.map((c) => ({ nome: c, buffer: fs.readFileSync(c) })));
+  for (const f of falhas) console.error(`NÃO LIDO  ${path.basename(f.arquivo)}: ${f.erro}`);
+  const repetidos = codigosRepetidos(lidas);
+  if (repetidos.length) throw new Error(`Há mais de um PDF para: ${repetidos.join(', ')}.`);
+  console.log(`${lidas.length} devolutiva(s) lida(s)${falhas.length ? `, ${falhas.length} com erro` : ''}.`);
 
   await initAndSeedDb();
   await runMigrations();

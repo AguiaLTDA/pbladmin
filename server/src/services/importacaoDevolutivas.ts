@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { getAsync, queryAsync, runAsync } from '../config/db';
 import { logAudit } from './audit';
-import type { Devolutiva } from './devolutivaPbl';
+import { interpretarDevolutiva, type Devolutiva } from './devolutivaPbl';
+import { extrairLinhasPdf } from './devolutivaPdf';
 import { uploadToDrive } from './googleDrive';
 import { SQL_ENTREGA_PBL1_POR_GRUPO } from './notasPbl';
 
@@ -47,6 +48,51 @@ export interface ResumoImportacao {
   importadas: number;
   notasGravadas: number;
   ignoradas: number;
+}
+
+export interface PdfRecebido {
+  nome: string;
+  buffer: Buffer;
+}
+
+/** Lê cada PDF; os que não seguem o layout da devolutiva voltam em `falhas`. */
+export async function lerDevolutivas(pdfs: PdfRecebido[]): Promise<{ lidas: DevolutivaLida[]; falhas: { arquivo: string; erro: string }[] }> {
+  const lidas: DevolutivaLida[] = [];
+  const falhas: { arquivo: string; erro: string }[] = [];
+  for (const pdf of pdfs) {
+    try {
+      lidas.push({ arquivo: pdf.nome, devolutiva: interpretarDevolutiva(await extrairLinhasPdf(pdf.buffer)) });
+    } catch (err) {
+      falhas.push({ arquivo: pdf.nome, erro: (err as Error).message });
+    }
+  }
+  return { lidas, falhas };
+}
+
+export function codigosRepetidos(lidas: DevolutivaLida[]): string[] {
+  const vistos = new Set<string>();
+  const repetidos = new Set<string>();
+  for (const { devolutiva } of lidas) {
+    if (vistos.has(devolutiva.codigo)) repetidos.add(devolutiva.codigo);
+    vistos.add(devolutiva.codigo);
+  }
+  return [...repetidos];
+}
+
+/** Linha curta do plano para relatório (sem os textos da devolutiva). */
+export function resumirItem(item: ItemPlano) {
+  return {
+    arquivo: item.arquivo,
+    codigo: item.devolutiva.codigo,
+    turma: item.devolutiva.turma,
+    grupo: item.devolutiva.grupo,
+    situacao: item.situacao,
+    nota: item.nota,
+    notaDevolutiva: item.devolutiva.total,
+    notaLancada: item.alvo?.nota_escrita ?? null,
+    grupoNoSistema: item.alvo?.grupo_nome ?? null,
+    avisos: item.avisos
+  };
 }
 
 const normalizar = (s: string) =>

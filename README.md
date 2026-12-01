@@ -107,6 +107,10 @@ npx tsx src/scripts/importarDevolutivas.ts /caminho/feedbacks_pbl_escrito
 npx tsx src/scripts/importarDevolutivas.ts /caminho/feedbacks_pbl_escrito --aplicar
 ```
 
+Sem o `.env` de produção, a mesma importação roda no servidor pela rota ADMIN
+`POST /api/notas-pbl/devolutivas/importar`: PDFs no campo `pdfs` (até 100 por
+envio) e `?aplicar=1` para gravar. Sem `aplicar`, ela só devolve a simulação.
+
 ## 🔑 Acesso à Demonstração
 
 As credenciais dos perfis de demonstração (Administrador, Professor e Aluno)
