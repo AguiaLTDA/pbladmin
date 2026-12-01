@@ -1,4 +1,6 @@
 import { Response } from 'express';
+import archiver from 'archiver';
+import { downloadFromDrive } from '../services/googleDrive';
 import crypto from 'crypto';
 import { queryAsync, runAsync, getAsync } from '../config/db';
 import { AuthenticatedRequest } from '../middleware/auth';
@@ -683,6 +685,111 @@ export async function evaluateSubmission(req: AuthenticatedRequest, res: Respons
   } catch (err) {
     return res.status(500).json({ message: 'Erro ao avaliar entrega.' });
   }
+}
+
+/** Limite de entregas por ZIP, para um download não prender o servidor por tempo demais. */
+const LIMITE_ENTREGAS_ZIP = 1000;
+
+/** Nome seguro para pasta/arquivo dentro do ZIP (sem barras nem caracteres reservados). */
+function nomeSeguroZip(texto: string | null | undefined, padrao: string): string {
+  const limpo = String(texto || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/\s+/g, ' ').trim();
+  return (limpo || padrao).slice(0, 120);
+}
+
+/**
+ * ADMIN: baixa num único ZIP os anexos das entregas escolhidas (as que a tela de
+ * entregas está mostrando, com os filtros aplicados). Cada arquivo vai para
+ * "Turma/Grupo — Código da atividade/nome original". Os arquivos saem do Google
+ * Drive um de cada vez, já transmitidos para o ZIP, sem ficarem em memória.
+ * Arquivos que o Drive não devolver são listados em "ARQUIVOS_COM_ERRO.txt".
+ */
+export async function downloadSubmissionsZip(req: AuthenticatedRequest, res: Response) {
+  const user = req.user;
+  if (!user) return res.status(401).json({ message: 'Não autenticado.' });
+
+  const ids = Array.isArray(req.body?.entregaIds)
+    ? [...new Set<number>(req.body.entregaIds.map(Number).filter((n: number) => Number.isInteger(n) && n > 0))]
+    : [];
+  if (ids.length === 0) return res.status(400).json({ message: 'Nenhuma entrega selecionada para o download.' });
+  if (ids.length > LIMITE_ENTREGAS_ZIP) {
+    return res.status(400).json({ message: `Selecione no máximo ${LIMITE_ENTREGAS_ZIP} entregas por download. Use os filtros de atividade ou grupo.` });
+  }
+
+  let arquivos: Array<{ entrega_id: number; arquivo_id: number; nome_original: string; caminho_armazenado: string;
+    turma_nome: string | null; grupo_nome: string | null; aluno_nome: string | null; codigo_unico: string | null }>;
+  try {
+    arquivos = await queryAsync<any>(
+      `SELECT e.id AS entrega_id, ar.id AS arquivo_id, ar.nome_original, ar.caminho_armazenado,
+              t.nome AS turma_nome, g.nome AS grupo_nome, u.nome AS aluno_nome, a.codigo_unico
+       FROM entregas e
+       JOIN publicacoes p ON p.id = e.publicacao_id
+       JOIN atividades_pbl a ON a.id = p.atividade_id
+       JOIN usuarios u ON u.id = e.aluno_id
+       ${entregaGrupoTurmaJoins}
+       JOIN arquivos_entregas ae ON ae.entrega_id = e.id
+       JOIN arquivos ar ON ar.id = ae.arquivo_id AND ar.deletado_em IS NULL
+       WHERE e.id = ANY(?::int[]) AND e.deletado_em IS NULL
+       ORDER BY t.nome, g.nome, a.codigo_unico, ar.criado_em, ar.id`,
+      [ids]
+    );
+  } catch (err) {
+    console.error('Erro ao preparar o ZIP de entregas:', err);
+    return res.status(500).json({ message: 'Erro ao preparar o download das entregas.' });
+  }
+  if (arquivos.length === 0) return res.status(404).json({ message: 'As entregas selecionadas não têm arquivos anexados.' });
+
+  await logAudit(user.id, 'DOWNLOAD_ZIP_ENTREGAS', 'entregas', ids.slice(0, 50).join(','), {
+    entregas: ids.length, arquivos: arquivos.length
+  });
+
+  const data = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="entregas-pbl-${data}.zip"`);
+
+  const zip = archiver('zip', { zlib: { level: 1 } }); // PDFs e PPTX já vêm comprimidos
+  zip.on('warning', (err) => console.warn('Aviso ao montar ZIP de entregas:', err));
+  zip.on('error', (err) => {
+    console.error('Erro ao montar ZIP de entregas:', err);
+    res.destroy(err);
+  });
+  zip.pipe(res);
+
+  const usados = new Set<string>();
+  const falhas: string[] = [];
+  for (const arq of arquivos) {
+    if (res.destroyed) break; // quem pediu cancelou o download
+    const pasta = `${nomeSeguroZip(arq.turma_nome, 'Sem turma')}/${nomeSeguroZip(arq.grupo_nome || arq.aluno_nome, 'Sem grupo')} — ${nomeSeguroZip(arq.codigo_unico, 'atividade')}`;
+    const nome = nomeSeguroZip(arq.nome_original, `arquivo-${arq.arquivo_id}`);
+    let caminho = `${pasta}/${nome}`;
+    for (let n = 2; usados.has(caminho.toLowerCase()); n++) {
+      const ponto = nome.lastIndexOf('.');
+      caminho = ponto > 0 ? `${pasta}/${nome.slice(0, ponto)} (${n})${nome.slice(ponto)}` : `${pasta}/${nome} (${n})`;
+    }
+    usados.add(caminho.toLowerCase());
+
+    try {
+      const conteudo = await downloadFromDrive(arq.caminho_armazenado);
+      // Espera este arquivo entrar inteiro no ZIP antes de abrir o próximo no Drive.
+      await new Promise<void>((resolve, reject) => {
+        const aoEntrar = () => { conteudo.removeListener('error', aoFalhar); resolve(); };
+        const aoFalhar = (err: Error) => { zip.removeListener('entry', aoEntrar); reject(err); };
+        conteudo.once('error', aoFalhar);
+        zip.once('entry', aoEntrar);
+        zip.append(conteudo as any, { name: caminho });
+      });
+    } catch (err) {
+      console.error(`Arquivo ${arq.arquivo_id} não entrou no ZIP:`, err);
+      falhas.push(`${caminho} (arquivo #${arq.arquivo_id}, entrega #${arq.entrega_id})`);
+    }
+  }
+
+  if (falhas.length) {
+    zip.append(
+      `Estes arquivos não puderam ser baixados do Google Drive e ficaram fora do ZIP:\r\n\r\n${falhas.join('\r\n')}\r\n`,
+      { name: 'ARQUIVOS_COM_ERRO.txt' }
+    );
+  }
+  await zip.finalize();
 }
 
 /**

@@ -608,6 +608,34 @@ export async function baixarRelatorioAutenticado(endpoint: string, nomeArquivo: 
   baixarBlob(await response.blob(), nomeArquivo);
 }
 
+/**
+ * ADMIN: baixa num único ZIP os anexos das entregas indicadas (POST /submissions/zip).
+ * O servidor monta o ZIP buscando cada arquivo no Google Drive, então pode demorar.
+ */
+export async function baixarZipEntregas(entregaIds: number[], nomeArquivo: string): Promise<void> {
+  if (isDemoMode) throw new Error('Download em ZIP indisponível no modo de demonstração.');
+  const token = localStorage.getItem('pbl_auth_token');
+
+  const response = await fetch(`${API_BASE_URL}/submissions/zip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ entregaIds })
+  });
+
+  if (!response.ok) {
+    let mensagem = 'Não foi possível gerar o ZIP das entregas.';
+    try {
+      const erro = await response.json();
+      mensagem = erro.message || mensagem;
+    } catch {
+      /* resposta sem corpo JSON */
+    }
+    throw new Error(mensagem);
+  }
+
+  baixarBlob(await response.blob(), nomeArquivo);
+}
+
 export async function fetchFileObjectUrl(fileId: number): Promise<string> {
   if (isDemoMode) {
     const path = fileId === 901 ? 'documentos/manual-do-aluno-pbl.pdf' : 'demo/material-pbl.pdf';
