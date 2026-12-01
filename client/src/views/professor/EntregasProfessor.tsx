@@ -5,7 +5,7 @@ import { PBLActivity, StudentSubmission, SubmissionFile, EntregaExcluida } from 
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
 import { VisualizadorArquivo } from '../../components/VisualizadorArquivo';
-import { Award, Download, Eye, FileText, BookOpen, Trash2, RotateCcw, Search, X, FolderDown } from 'lucide-react';
+import { Award, Download, Eye, FileText, BookOpen, Trash2, RotateCcw, Search, X, FolderDown, FolderUp } from 'lucide-react';
 
 interface ArquivoOrientativo extends SubmissionFile {
   aprovado_pelo_admin?: number;
@@ -89,6 +89,8 @@ export const EntregasProfessorView: React.FC = () => {
   const [liberadoAluno, setLiberadoAluno] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [baixandoZip, setBaixandoZip] = useState(false);
+  const [enviandoDevolutivas, setEnviandoDevolutivas] = useState('');
+  const pastaDevolutivasRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     apiRequest<PBLActivity[]>('/pbl/activities')
       .then((res) => {
@@ -269,6 +271,53 @@ export const EntregasProfessorView: React.FC = () => {
     }
   };
 
+  /**
+   * ADMIN: publica as devolutivas do PBL escrito a partir de uma pasta de PDFs.
+   * O código da atividade sai do nome do arquivo (…_PBL-MAT-XXXX.pdf); cada PDF
+   * sobe para o Drive e é ligado à atividade do grupo correspondente.
+   */
+  const enviarDevolutivas = async (lista: FileList | null) => {
+    if (pastaDevolutivasRef.current) pastaDevolutivasRef.current.value = '';
+    const arquivos = Array.from(lista || []).filter((f) => /\.pdf$/i.test(f.name));
+    const comCodigo = arquivos
+      .map((arquivo) => ({ arquivo, codigo: (arquivo.name.match(/(PBL-[A-Z0-9]+-[A-Z0-9]+)\.pdf$/i) || [])[1]?.toUpperCase() }))
+      .filter((item): item is { arquivo: File; codigo: string } => Boolean(item.codigo));
+    if (comCodigo.length === 0) {
+      showToast('Nenhum PDF com código de atividade no nome (ex.: Devolutiva_PBL_escrito_PBL-MAT-XXXX.pdf).', 'warning');
+      return;
+    }
+    const ignorados = arquivos.length - comCodigo.length;
+    if (!window.confirm(
+      `Publicar ${comCodigo.length} devolutiva(s)${ignorados ? ` (${ignorados} PDF(s) sem código serão ignorados)` : ''}?\n\n` +
+      'Cada devolutiva fica visível aos alunos do grupo e aos professores da turma, e os alunos recebem uma notificação. ' +
+      'Se a atividade já tiver devolutiva, ela será substituída.'
+    )) return;
+
+    const falhas: string[] = [];
+    let publicadas = 0;
+    for (const [i, { arquivo, codigo }] of comCodigo.entries()) {
+      setEnviandoDevolutivas(`${i + 1}/${comCodigo.length}`);
+      try {
+        const formData = new FormData();
+        formData.append('file', arquivo);
+        const subido = await apiRequest<{ id: number }>('/files/upload', { method: 'POST', body: formData });
+        await apiRequest('/submissions/devolutivas', { method: 'POST', body: JSON.stringify({ codigo, arquivoId: subido.id }) });
+        publicadas++;
+      } catch (err: any) {
+        falhas.push(`${codigo}: ${err.message || 'erro desconhecido'}`);
+      }
+    }
+    setEnviandoDevolutivas('');
+    carregarSubmissoes();
+    if (falhas.length === 0) {
+      showToast(`${publicadas} devolutiva(s) publicada(s).`, 'success');
+    } else {
+      showToast(`${publicadas} publicada(s), ${falhas.length} com erro. Veja o console do navegador.`, 'warning');
+      console.warn('Devolutivas não publicadas:\n' + falhas.join('\n'));
+      window.alert(`Devolutivas não publicadas (${falhas.length}):\n\n${falhas.join('\n')}`);
+    }
+  };
+
   const baixarArquivo = async (arquivo: SubmissionFile) => {
     try {
       await baixarArquivoAutenticado(arquivo.id, arquivo.nome_original);
@@ -348,6 +397,25 @@ export const EntregasProfessorView: React.FC = () => {
         <div className="flex items-center justify-between gap-2 mt-2" style={{ flexWrap: 'wrap' }}>
           <div className="text-muted text-sm" aria-live="polite">{loading ? 'Carregando arquivos…' : `${linhas.length} ${linhas.length === 1 ? 'resultado' : 'resultados'}`}</div>
           {isAdmin && !loading && (
+            <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
+            <input
+              ref={pastaDevolutivasRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              multiple
+              hidden
+              {...({ webkitdirectory: '' } as Record<string, string>)}
+              onChange={(e) => enviarDevolutivas(e.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => pastaDevolutivasRef.current?.click()}
+              disabled={Boolean(enviandoDevolutivas)}
+              className="btn btn-secondary btn-sm"
+              title="Escolha a pasta com os PDFs de devolutiva. O código da atividade no nome do arquivo indica o grupo."
+            >
+              <FolderUp size={15} /> {enviandoDevolutivas ? `Publicando devolutivas… ${enviandoDevolutivas}` : 'Publicar devolutivas (pasta de PDFs)'}
+            </button>
             <button
               type="button"
               onClick={baixarZip}
@@ -357,6 +425,7 @@ export const EntregasProfessorView: React.FC = () => {
             >
               <FolderDown size={15} /> {baixandoZip ? 'Gerando ZIP…' : `Baixar todas as entregas (ZIP) · ${totalArquivosVisiveis} ${totalArquivosVisiveis === 1 ? 'arquivo' : 'arquivos'}`}
             </button>
+            </div>
           )}
         </div>
       </div>
@@ -469,6 +538,15 @@ export const EntregasProfessorView: React.FC = () => {
                           <td>
                             {renderArquivos(sub.arquivos, `Entrega de ${sub.grupo_nome || sub.aluno_nome || 'aluno'}`)}
                             <div className="text-muted text-sm">Enviado por {sub.aluno_nome} <MedalhaContexto completo={sub.contexto_completo} tamanho={13} /> · {sub.aluno_email}</div>
+                            {sub.devolutiva_arquivo_id && (
+                              <div className="mt-2">
+                                <span className="text-xs font-bold text-muted block mb-1">Devolutiva do PBL escrito</span>
+                                {renderArquivos(
+                                  [{ id: sub.devolutiva_arquivo_id, nome_original: sub.devolutiva_nome || 'Devolutiva.pdf', tamanho_bytes: sub.devolutiva_tamanho || 0, mime_type: 'application/pdf' }],
+                                  `Devolutiva do PBL escrito — ${sub.grupo_nome || sub.aluno_nome || 'grupo'}`
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td>
                             {sub.grupo_nome || 'Entrega individual'}

@@ -187,6 +187,16 @@ export async function getStudentActivityDetails(req: AuthenticatedRequest, res: 
       [studentId, act.curso_id, act.periodo_letivo_id]
     );
 
+    // Devolutiva do PBL escrito enviada pela coordenação: vale para o grupo
+    // inteiro e não depende de a nota já ter sido liberada.
+    const devolutiva = await getAsync<{ id: number; nome_original: string; mime_type: string; enviado_em: string }>(
+      `SELECT ar.id, ar.nome_original, ar.mime_type, d.enviado_em
+         FROM devolutivas_atividades d
+         JOIN arquivos ar ON ar.id = d.arquivo_id AND ar.deletado_em IS NULL
+        WHERE d.atividade_id = ?`,
+      [act.id]
+    );
+
     return res.json({
       atividade: act,
       versao: currentVersionRow,
@@ -200,6 +210,7 @@ export async function getStudentActivityDetails(req: AuthenticatedRequest, res: 
       ),
       arquivosEntrega,
       feedback,
+      devolutiva: devolutiva || null,
       turmaId: matricula?.turma_id ?? null,
       grupoId: matricula?.grupo_id ?? null
     });
@@ -492,7 +503,8 @@ export async function listSubmissionsForActivity(req: AuthenticatedRequest, res:
                      WHERE va.atividade_id = p.atividade_id AND va.numero_versao = a.versao_atual
                        AND a.natureza = 'AVALIATIVA' AND a.deletado_em IS NULL
                        AND ar.tipo_documento = 'PBL_1' AND ar.deletado_em IS NULL) as pbl_1,
-             (ca.completed_at IS NOT NULL) as contexto_completo
+             (ca.completed_at IS NOT NULL) as contexto_completo,
+             dev_ar.id as devolutiva_arquivo_id, dev_ar.nome_original as devolutiva_nome, dev_ar.tamanho_bytes as devolutiva_tamanho
       FROM entregas e
       JOIN publicacoes p ON p.id = e.publicacao_id
       JOIN atividades_pbl a ON a.id = p.atividade_id
@@ -501,6 +513,8 @@ export async function listSubmissionsForActivity(req: AuthenticatedRequest, res:
       LEFT JOIN contexto_aluno ca ON ca.usuario_id = e.aluno_id
       ${entregaGrupoTurmaJoins}
       LEFT JOIN feedbacks fb ON e.id = fb.entrega_id
+      LEFT JOIN devolutivas_atividades dev ON dev.atividade_id = a.id
+      LEFT JOIN arquivos dev_ar ON dev_ar.id = dev.arquivo_id AND dev_ar.deletado_em IS NULL
       WHERE ${filtroAtividade} AND e.deletado_em IS NULL
     `;
 
@@ -694,6 +708,70 @@ const LIMITE_ENTREGAS_ZIP = 1000;
 function nomeSeguroZip(texto: string | null | undefined, padrao: string): string {
   const limpo = String(texto || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').replace(/\s+/g, ' ').trim();
   return (limpo || padrao).slice(0, 120);
+}
+
+/**
+ * ADMIN: liga a devolutiva do PBL escrito (PDF já enviado por /files/upload) à
+ * atividade do grupo, identificada pelo código (ex.: PBL-MAT-MUCSBBZ1). Reenviar
+ * troca a devolutiva anterior. Os alunos da atividade recebem uma notificação.
+ */
+export async function publicarDevolutiva(req: AuthenticatedRequest, res: Response) {
+  try {
+    const adminId = req.user?.id;
+    if (!adminId) return res.status(401).json({ message: 'Não autenticado.' });
+    const codigo = String(req.body?.codigo || '').trim().toUpperCase();
+    const arquivoId = Number(req.body?.arquivoId);
+    if (!/^PBL-[A-Z0-9]+-[A-Z0-9]+$/.test(codigo)) {
+      return res.status(400).json({ message: 'Código de atividade inválido.' });
+    }
+    if (!Number.isInteger(arquivoId) || arquivoId <= 0) {
+      return res.status(400).json({ message: 'Arquivo da devolutiva inválido.' });
+    }
+
+    const arquivo = await getAsync<{ id: number; mime_type: string }>(
+      'SELECT id, mime_type FROM arquivos WHERE id = ? AND deletado_em IS NULL', [arquivoId]
+    );
+    if (!arquivo) return res.status(404).json({ message: 'Arquivo da devolutiva não encontrado.' });
+
+    const atividade = await getAsync<{ id: number; titulo: string }>(
+      `SELECT id, titulo FROM atividades_pbl WHERE codigo_unico = ? AND deletado_em IS NULL`, [codigo]
+    );
+    if (!atividade) return res.status(404).json({ message: `Nenhuma atividade com o código ${codigo}.` });
+
+    const anterior = await getAsync<{ arquivo_id: number }>(
+      'SELECT arquivo_id FROM devolutivas_atividades WHERE atividade_id = ?', [atividade.id]
+    );
+    await runAsync(
+      `INSERT INTO devolutivas_atividades (atividade_id, arquivo_id, enviado_por)
+       VALUES (?, ?, ?)
+       ON CONFLICT (atividade_id) DO UPDATE
+         SET arquivo_id = EXCLUDED.arquivo_id, enviado_por = EXCLUDED.enviado_por, enviado_em = CURRENT_TIMESTAMP`,
+      [atividade.id, arquivoId, adminId]
+    );
+
+    const alunos = await queryAsync<{ aluno_id: number }>(
+      'SELECT aluno_id FROM alunos_segmentados WHERE atividade_id = ?', [atividade.id]
+    );
+    for (const { aluno_id } of alunos) {
+      await runAsync(
+        `INSERT INTO notificacoes (usuario_id, titulo, mensagem, link) VALUES (?, ?, ?, ?)`,
+        [aluno_id, 'Devolutiva do PBL escrito disponível',
+          'A devolutiva do PBL escrito do seu grupo está disponível na página da atividade.',
+          `/aluno/atividade/${atividade.id}`]
+      );
+    }
+
+    await logAudit(adminId, 'PUBLICAR_DEVOLUTIVA_PBL', 'atividades_pbl', String(atividade.id), {
+      codigo, arquivoId, substituiu: anterior?.arquivo_id ?? null, alunosNotificados: alunos.length
+    });
+    return res.json({
+      message: 'Devolutiva publicada.', atividadeId: atividade.id, titulo: atividade.titulo,
+      alunosNotificados: alunos.length, substituida: Boolean(anterior)
+    });
+  } catch (err) {
+    console.error('Erro ao publicar devolutiva:', err);
+    return res.status(500).json({ message: 'Erro ao publicar a devolutiva.' });
+  }
 }
 
 /** Célula CSV para Excel em português: separador ";" e aspas sempre que preciso. */

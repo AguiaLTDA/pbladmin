@@ -185,6 +185,8 @@ router.get('/submissions/activity/:atividadeId', authenticateToken, requireRole(
 router.post('/submissions/:entregaId/evaluate', authenticateToken, requireRole('ADMIN', 'PROFESSOR'), subCtrl.evaluateSubmission);
 
 // Exclusão lógica de entregas/relatórios pela coordenadoria (recuperável pela lixeira).
+// ADMIN: liga a devolutiva do PBL escrito (PDF) à atividade do grupo pelo código.
+router.post('/submissions/devolutivas', authenticateToken, requireRole('ADMIN'), subCtrl.publicarDevolutiva);
 // ADMIN: baixa num único ZIP os anexos das entregas que a tela está mostrando.
 router.post('/submissions/zip', authenticateToken, requireRole('ADMIN'), subCtrl.downloadSubmissionsZip);
 router.get('/submissions/excluidas', authenticateToken, requireRole('ADMIN'), subCtrl.listDeletedSubmissions);
@@ -261,6 +263,7 @@ router.get('/autoavaliacao/janelas', authenticateToken, requireRole('ADMIN', 'PR
 router.get('/autoavaliacao/meu-grupo', authenticateToken, requireRole('ALUNO'), autoavaliacaoCtrl.getMeuGrupoParaAvaliar);
 router.post('/autoavaliacao/meu-grupo', authenticateToken, requireRole('ALUNO'), autoavaliacaoCtrl.salvarAvaliacoes);
 router.get('/autoavaliacao/status', authenticateToken, requireRole('ADMIN', 'PROFESSOR'), autoavaliacaoCtrl.listarStatusAutoavaliacao);
+router.get('/autoavaliacao/export.xlsx', authenticateToken, requireRole('ADMIN'), autoavaliacaoCtrl.exportarAutoavaliacaoExcel);
 
 // --- AVALIAÇÃO DA BANCA (PBL oral) ---
 // Professor e admin avaliam qualquer grupo participante; só o admin vê todas as notas.

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Filter, Layers, Loader2, Search, Star, Users } from 'lucide-react';
-import { apiRequest } from '../services/api';
+import { ChevronDown, ChevronRight, FileSpreadsheet, Filter, Layers, Loader2, Search, Star, Users } from 'lucide-react';
+import { apiRequest, baixarRelatorioAutenticado } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { AlunoStatusAutoavaliacao, JanelaAutoavaliacao, PanoramaAutoavaliacao } from '../types';
 
@@ -10,6 +10,8 @@ interface PainelAutoavaliacaoGruposProps {
   titulo?: string;
   descricao?: string;
   abaInicial?: 'alunos' | 'grupos';
+  /** Só a coordenação exporta: a planilha traz a instituição inteira. */
+  permitirExportar?: boolean;
 }
 
 function formatarData(iso: string): string {
@@ -25,9 +27,21 @@ function formatarData(iso: string): string {
 export const PainelAutoavaliacaoGrupos: React.FC<PainelAutoavaliacaoGruposProps> = ({
   titulo = 'Autoavaliação dos Grupos',
   descricao = 'Quem já avaliou a desenvoltura dos colegas de grupo na rodada corrente, segmentado por curso, turma e grupo.',
-  abaInicial = 'alunos'
+  abaInicial = 'alunos',
+  permitirExportar = false
 }) => {
   const { showToast } = useToast();
+  const [exportando, setExportando] = useState(false);
+  const exportar = async () => {
+    setExportando(true);
+    try {
+      await baixarRelatorioAutenticado('/autoavaliacao/export.xlsx', `autoavaliacao-grupos-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err: any) {
+      showToast(err.message || 'Não foi possível exportar a autoavaliação.', 'error');
+    } finally {
+      setExportando(false);
+    }
+  };
   const [janelas, setJanelas] = useState<JanelaAutoavaliacao[]>([]);
   const [janelaId, setJanelaId] = useState<number | ''>('');
   const [dados, setDados] = useState<PanoramaAutoavaliacao | null>(null);
@@ -184,6 +198,18 @@ export const PainelAutoavaliacaoGrupos: React.FC<PainelAutoavaliacaoGruposProps>
           <p className="text-muted text-sm">{descricao}</p>
         </div>
 
+        <div className="flex items-center gap-2 flex-wrap">
+        {permitirExportar && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={exportar}
+            disabled={exportando}
+            title="Planilha com todas as rodadas: situação de cada grupo e indício de não contribuição de cada aluno"
+          >
+            <FileSpreadsheet size={16} /> {exportando ? 'Gerando planilha…' : 'Exportar Excel'}
+          </button>
+        )}
         {janelas.length > 1 && (
           <select
             className="form-control"
@@ -198,6 +224,7 @@ export const PainelAutoavaliacaoGrupos: React.FC<PainelAutoavaliacaoGruposProps>
             ))}
           </select>
         )}
+        </div>
       </div>
 
       <div className="card mb-4" style={{ padding: '0.85rem 1rem' }}>
