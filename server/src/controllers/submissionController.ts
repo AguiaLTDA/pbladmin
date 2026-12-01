@@ -696,12 +696,40 @@ function nomeSeguroZip(texto: string | null | undefined, padrao: string): string
   return (limpo || padrao).slice(0, 120);
 }
 
+/** Célula CSV para Excel em português: separador ";" e aspas sempre que preciso. */
+function celulaCsv(valor: unknown): string {
+  if (valor === null || valor === undefined) return '';
+  const texto = typeof valor === 'number' ? String(valor).replace('.', ',') : String(valor);
+  return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
+export function planilhaEntregasCsv(
+  entregas: Array<Record<string, any>>, pastaDaEntrega: Map<number, string>,
+  arquivos: Array<{ entrega_id: number; nome_original: string }>
+): string {
+  const cabecalho = ['Turma', 'Grupo', 'Enviado por', 'Atividade', 'Código da atividade', 'Situação', 'Data de envio',
+    'Nota escrita', 'Nota escrita antes do desconto', 'Nota oral', 'Nota total',
+    'Comentário de revisão do professor', 'Revisado por', 'Liberado ao aluno', 'Pasta no ZIP', 'Arquivos'];
+  const linhas = entregas.map((e) => [
+    e.turma_nome, e.grupo_nome, e.aluno_nome, e.atividade_titulo, e.codigo_unico, e.status,
+    e.data_envio ? new Date(e.data_envio).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '',
+    e.nota_escrita, e.nota_escrita_original, e.nota_oral, e.nota_total,
+    e.observacoes, e.avaliador_nome, e.liberado_aluno == null ? '' : e.liberado_aluno ? 'Sim' : 'Não',
+    pastaDaEntrega.get(e.id),
+    arquivos.filter((a) => a.entrega_id === e.id).map((a) => a.nome_original).join(' | ') || 'Nenhum arquivo'
+  ].map(celulaCsv).join(';'));
+  // BOM: sem ele o Excel abre o arquivo como Latin-1 e estraga os acentos.
+  return '\ufeff' + [cabecalho.join(';'), ...linhas].join('\r\n') + '\r\n';
+}
+
 /**
  * ADMIN: baixa num único ZIP os anexos das entregas escolhidas (as que a tela de
  * entregas está mostrando, com os filtros aplicados). Cada arquivo vai para
  * "Turma/Grupo — Código da atividade/nome original". Os arquivos saem do Google
  * Drive um de cada vez, já transmitidos para o ZIP, sem ficarem em memória.
  * Arquivos que o Drive não devolver são listados em "ARQUIVOS_COM_ERRO.txt".
+ * Vai junto "ENTREGAS.csv": uma linha por entrega, com notas e o comentário de
+ * revisão do professor, inclusive das entregas sem arquivo anexado.
  */
 export async function downloadSubmissionsZip(req: AuthenticatedRequest, res: Response) {
   const user = req.user;
@@ -715,31 +743,58 @@ export async function downloadSubmissionsZip(req: AuthenticatedRequest, res: Res
     return res.status(400).json({ message: `Selecione no máximo ${LIMITE_ENTREGAS_ZIP} entregas por download. Use os filtros de atividade ou grupo.` });
   }
 
-  let arquivos: Array<{ entrega_id: number; arquivo_id: number; nome_original: string; caminho_armazenado: string;
-    turma_nome: string | null; grupo_nome: string | null; aluno_nome: string | null; codigo_unico: string | null }>;
+  type EntregaZip = {
+    id: number; turma_nome: string | null; grupo_nome: string | null; aluno_nome: string | null;
+    atividade_titulo: string | null; codigo_unico: string | null; status: string | null; data_envio: string | null;
+    nota_escrita: number | null; nota_escrita_original: number | null; nota_oral: number | null; nota_total: number | null;
+    observacoes: string | null; avaliador_nome: string | null; liberado_aluno: number | null;
+  };
+  let entregas: EntregaZip[];
+  let arquivos: Array<{ entrega_id: number; arquivo_id: number; nome_original: string; caminho_armazenado: string }>;
   try {
-    arquivos = await queryAsync<any>(
-      `SELECT e.id AS entrega_id, ar.id AS arquivo_id, ar.nome_original, ar.caminho_armazenado,
-              t.nome AS turma_nome, g.nome AS grupo_nome, u.nome AS aluno_nome, a.codigo_unico
+    entregas = await queryAsync<any>(
+      `SELECT DISTINCT ON (e.id)
+              e.id, t.nome AS turma_nome, g.nome AS grupo_nome, u.nome AS aluno_nome,
+              a.titulo AS atividade_titulo, a.codigo_unico, e.status, e.data_envio,
+              fb.nota_escrita, fb.nota_escrita_original, fb.nota_oral, fb.nota_total,
+              fb.observacoes, av.nome AS avaliador_nome, fb.liberado_aluno
        FROM entregas e
        JOIN publicacoes p ON p.id = e.publicacao_id
        JOIN atividades_pbl a ON a.id = p.atividade_id
        JOIN usuarios u ON u.id = e.aluno_id
        ${entregaGrupoTurmaJoins}
-       JOIN arquivos_entregas ae ON ae.entrega_id = e.id
-       JOIN arquivos ar ON ar.id = ae.arquivo_id AND ar.deletado_em IS NULL
+       LEFT JOIN feedbacks fb ON fb.entrega_id = e.id
+       LEFT JOIN usuarios av ON av.id = fb.avaliador_id
        WHERE e.id = ANY(?::int[]) AND e.deletado_em IS NULL
-       ORDER BY t.nome, g.nome, a.codigo_unico, ar.criado_em, ar.id`,
+       ORDER BY e.id`,
       [ids]
     );
+    arquivos = entregas.length ? await queryAsync<any>(
+      `SELECT ae.entrega_id, ar.id AS arquivo_id, ar.nome_original, ar.caminho_armazenado
+       FROM arquivos_entregas ae
+       JOIN arquivos ar ON ar.id = ae.arquivo_id AND ar.deletado_em IS NULL
+       WHERE ae.entrega_id = ANY(?::int[])
+       ORDER BY ar.criado_em, ar.id`,
+      [entregas.map((e) => e.id)]
+    ) : [];
   } catch (err) {
     console.error('Erro ao preparar o ZIP de entregas:', err);
     return res.status(500).json({ message: 'Erro ao preparar o download das entregas.' });
   }
-  if (arquivos.length === 0) return res.status(404).json({ message: 'As entregas selecionadas não têm arquivos anexados.' });
+  if (entregas.length === 0) return res.status(404).json({ message: 'Nenhuma das entregas selecionadas foi encontrada.' });
+
+  // Uma pasta por entrega: Turma/Grupo — Código da atividade.
+  entregas.sort((x, y) => [x.turma_nome, x.grupo_nome || x.aluno_nome, x.codigo_unico].join('\u0000')
+    .localeCompare([y.turma_nome, y.grupo_nome || y.aluno_nome, y.codigo_unico].join('\u0000'), 'pt-BR'));
+  const pastaDaEntrega = new Map<number, string>();
+  for (const e of entregas) {
+    pastaDaEntrega.set(e.id, `${nomeSeguroZip(e.turma_nome, 'Sem turma')}/${nomeSeguroZip(e.grupo_nome || e.aluno_nome, 'Sem grupo')} — ${nomeSeguroZip(e.codigo_unico, 'atividade')}`);
+  }
+  const ordemEntrega = new Map(entregas.map((e, i) => [e.id, i]));
+  arquivos.sort((x, y) => (ordemEntrega.get(x.entrega_id)! - ordemEntrega.get(y.entrega_id)!));
 
   await logAudit(user.id, 'DOWNLOAD_ZIP_ENTREGAS', 'entregas', ids.slice(0, 50).join(','), {
-    entregas: ids.length, arquivos: arquivos.length
+    entregas: entregas.length, arquivos: arquivos.length
   });
 
   const data = new Date().toISOString().slice(0, 10);
@@ -754,11 +809,14 @@ export async function downloadSubmissionsZip(req: AuthenticatedRequest, res: Res
   });
   zip.pipe(res);
 
+  // Planilha-índice com uma linha por entrega, notas e o comentário de revisão do professor.
+  zip.append(planilhaEntregasCsv(entregas, pastaDaEntrega, arquivos), { name: 'ENTREGAS.csv' });
+
   const usados = new Set<string>();
   const falhas: string[] = [];
   for (const arq of arquivos) {
     if (res.destroyed) break; // quem pediu cancelou o download
-    const pasta = `${nomeSeguroZip(arq.turma_nome, 'Sem turma')}/${nomeSeguroZip(arq.grupo_nome || arq.aluno_nome, 'Sem grupo')} — ${nomeSeguroZip(arq.codigo_unico, 'atividade')}`;
+    const pasta = pastaDaEntrega.get(arq.entrega_id)!;
     const nome = nomeSeguroZip(arq.nome_original, `arquivo-${arq.arquivo_id}`);
     let caminho = `${pasta}/${nome}`;
     for (let n = 2; usados.has(caminho.toLowerCase()); n++) {

@@ -255,7 +255,8 @@ export const EntregasProfessorView: React.FC = () => {
   // ADMIN: baixa num ZIP só as entregas que a lista está mostrando (respeita os filtros).
   const totalArquivosVisiveis = linhas.reduce((soma, { sub }) => soma + (sub.arquivos?.length || 0), 0);
   const baixarZip = async () => {
-    const ids = linhas.filter(({ sub }) => (sub.arquivos?.length || 0) > 0).map(({ sub }) => sub.id);
+    // Vão todas as entregas da lista: as sem arquivo também entram na planilha ENTREGAS.csv.
+    const ids = linhas.map(({ sub }) => sub.id);
     if (ids.length === 0) return;
     setBaixandoZip(true);
     showToast(`Preparando o ZIP com ${totalArquivosVisiveis} ${totalArquivosVisiveis === 1 ? 'arquivo' : 'arquivos'}. Pode levar alguns minutos.`, 'info');
@@ -350,9 +351,9 @@ export const EntregasProfessorView: React.FC = () => {
             <button
               type="button"
               onClick={baixarZip}
-              disabled={baixandoZip || totalArquivosVisiveis === 0}
+              disabled={baixandoZip || linhas.length === 0}
               className="btn btn-secondary btn-sm"
-              title="Baixa num único ZIP os arquivos das entregas listadas abaixo, organizados por turma e grupo"
+              title="Baixa num único ZIP os arquivos das entregas listadas abaixo, organizados por turma e grupo, com a planilha ENTREGAS.csv de notas e comentários de revisão"
             >
               <FolderDown size={15} /> {baixandoZip ? 'Gerando ZIP…' : `Baixar todas as entregas (ZIP) · ${totalArquivosVisiveis} ${totalArquivosVisiveis === 1 ? 'arquivo' : 'arquivos'}`}
             </button>
