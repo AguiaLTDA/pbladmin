@@ -366,6 +366,37 @@ export async function runMigrations() {
      )`
   );
 
+  // Notas oficiais do PBL, uma linha por aluno, importadas da planilha da coordenação
+  // (a fonte da verdade). Quando o período tem planilha, "Minhas notas" mostra estes
+  // valores. Observações e o texto da ausência ficam só para a coordenação.
+  await runAsync(
+    `CREATE TABLE IF NOT EXISTS notas_pbl_oficiais (
+       id SERIAL PRIMARY KEY,
+       periodo_letivo_id INTEGER REFERENCES periodos_letivos(id),
+       turma_id INTEGER NOT NULL REFERENCES turmas(id),
+       usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+       grupo_id INTEGER REFERENCES grupos(id),
+       grupo_nome TEXT,
+       aluno_nome TEXT NOT NULL,
+       nota_escrita DOUBLE PRECISION,
+       nota_banca DOUBLE PRECISION,
+       nota_expo DOUBLE PRECISION,
+       nota_total DOUBLE PRECISION,
+       ausencia_banca TEXT,
+       ausente_banca BOOLEAN NOT NULL DEFAULT FALSE,
+       observacao TEXT,
+       arquivo TEXT,
+       aba TEXT,
+       linha INTEGER,
+       importado_por INTEGER REFERENCES usuarios(id),
+       importado_em TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+       UNIQUE (turma_id, usuario_id)
+     )`
+  );
+  await runAsync(`ALTER TABLE notas_pbl_oficiais ADD COLUMN IF NOT EXISTS ausente_banca BOOLEAN NOT NULL DEFAULT FALSE`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_notas_pbl_oficiais_usuario ON notas_pbl_oficiais(usuario_id)`);
+  await runAsync(`CREATE INDEX IF NOT EXISTS idx_notas_pbl_oficiais_periodo ON notas_pbl_oficiais(periodo_letivo_id)`);
+
   for (const janela of AUTOAVALIACAO_JANELAS_PADRAO) {
     await runAsync(
       `INSERT INTO autoavaliacao_janelas (rodada, titulo, abre_em, fecha_em)

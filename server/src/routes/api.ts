@@ -292,6 +292,14 @@ const uploadDevolutivas = multer({
   fileFilter: (_req, file, cb) => cb(null, file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf'))
 }).array('pdfs', 100);
 router.post('/notas-pbl/devolutivas/importar', authenticateToken, requireRole('ADMIN'), uploadDevolutivas, notasPblCtrl.importarDevolutivasPbl);
+// Planilha oficial de notas (fonte da verdade): um .xlsx por envio, só em memória.
+const uploadPlanilhaOficial = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, file.originalname.toLowerCase().endsWith('.xlsx'))
+}).single('planilha');
+router.get('/notas-pbl/oficiais', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarNotasOficiaisPbl);
+router.post('/notas-pbl/oficiais/importar', authenticateToken, requireRole('ADMIN'), uploadPlanilhaOficial, notasPblCtrl.importarNotasOficiaisPbl);
 
 // --- NOTIFICATIONS & AUDIT ---
 router.get('/notifications', authenticateToken, notifCtrl.listNotifications);

@@ -22,17 +22,23 @@ interface Devolutiva {
 }
 
 interface NotasDoGrupo {
-  grupo_id: number;
+  chave: string;
+  grupo_id: number | null;
   grupo_nome: string;
   turma_nome: string;
   periodo_nome: string | null;
   divulgado: boolean;
+  /** PLANILHA_OFICIAL: a linha do aluno na planilha da coordenação; SISTEMA: notas do grupo calculadas. */
+  origem: 'SISTEMA' | 'PLANILHA_OFICIAL';
+  sem_nota_oficial: boolean;
   notas: {
     escrita: number | null;
     oral: number | null;
+    expo: number | null;
     total: number | null;
     avaliacoes_banca: number;
     status_escrita: StatusEscrita;
+    ausente_banca: boolean;
   } | null;
   devolutiva: Devolutiva | null;
 }
@@ -219,7 +225,7 @@ export const MinhasNotasAlunoView: React.FC = () => {
       <div className="mb-4">
         <h2 style={{ fontSize: '1.4rem' }}>Minhas notas</h2>
         <p className="text-muted text-sm">
-          Resultado do PBL do seu grupo. A nota e a devolutiva são do grupo e valem para todos os integrantes.
+          Suas notas do PBL e a devolutiva escrita do seu grupo.
         </p>
       </div>
 
@@ -238,7 +244,7 @@ export const MinhasNotasAlunoView: React.FC = () => {
       ) : (
         <div style={{ display: 'grid', gap: '1.5rem' }}>
           {grupos.map((g) => (
-            <section key={g.grupo_id}>
+            <section key={g.chave}>
               <h3 className="font-bold mb-1" style={{ fontSize: '1.1rem' }}>{g.grupo_nome}</h3>
               <p className="text-sm text-muted mb-3">
                 {[g.turma_nome, g.periodo_nome].filter(Boolean).join(' · ')}
@@ -250,10 +256,38 @@ export const MinhasNotasAlunoView: React.FC = () => {
                   <div>
                     <strong>As notas ainda não foram divulgadas</strong>
                     <p className="text-sm text-muted" style={{ margin: '0.3rem 0 0' }}>
-                      Quando a coordenação divulgar, sua nota escrita, oral e final e a devolutiva do grupo aparecem aqui.
+                      Quando a coordenação divulgar, suas notas do PBL e a devolutiva do grupo aparecem aqui.
                     </p>
                   </div>
                 </div>
+              ) : g.sem_nota_oficial || !g.notas ? (
+                <div className="card flex items-start gap-3" style={{ margin: 0 }}>
+                  <AlertTriangle size={20} className="text-muted" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
+                  <div>
+                    <strong>Sua nota não consta na planilha oficial deste período</strong>
+                    <p className="text-sm text-muted" style={{ margin: '0.3rem 0 0' }}>
+                      Procure a coordenação do PBL para conferir o seu lançamento.
+                    </p>
+                  </div>
+                </div>
+              ) : g.origem === 'PLANILHA_OFICIAL' ? (
+                <>
+                  <div className="mb-2" style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+                    <Nota rotulo="PBL escrito" valor={g.notas.escrita} maximo="1,00" vazio="Não lançada" />
+                    <Nota rotulo="PBL oral (banca)" valor={g.notas.oral} maximo="1,30" vazio="Não lançada" />
+                    <Nota rotulo="Expo UNIVC" valor={g.notas.expo} maximo="0,20" vazio="Não lançada" />
+                    <Nota rotulo="Nota final" valor={g.notas.total} maximo="2,50" vazio="Não lançada" destaque />
+                  </div>
+                  <p className="text-xs text-muted mb-4">
+                    Notas oficiais da coordenação do PBL. Nota final = PBL escrito + banca + Expo UNIVC (presença = 0,2).
+                    {g.notas.ausente_banca ? ' A coordenação registrou sua ausência na banca.' : ''}
+                  </p>
+                  {g.devolutiva ? (
+                    <DevolutivaDoGrupo devolutiva={g.devolutiva} grupo={g.grupo_nome} />
+                  ) : (
+                    <p className="text-sm text-muted">A devolutiva escrita deste grupo não está disponível.</p>
+                  )}
+                </>
               ) : (
                 <>
                   <div className="mb-2" style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>

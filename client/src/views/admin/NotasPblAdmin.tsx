@@ -3,6 +3,7 @@ import { Eye, EyeOff, FileSpreadsheet, Filter, Loader2, Search, Users } from 'lu
 import { apiRequest, baixarRelatorioAutenticado } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { formatarNota } from '../../components/FormularioAvaliacaoBanca';
+import { ImportarNotasOficiais } from '../../components/ImportarNotasOficiais';
 
 type StatusEscrita = 'LANCADA' | 'NAO_AVALIADA' | 'SEM_ENTREGA';
 
@@ -157,7 +158,7 @@ export const NotasPblAdminView: React.FC = () => {
     if (!divulgacao) return;
     const divulgar = !divulgacao.divulgado_em;
     const pergunta = divulgar
-      ? `Divulgar aos alunos as notas e as devolutivas do PBL ${divulgacao.periodo_nome}? Cada aluno passa a ver a nota escrita, a oral e a final do próprio grupo em "Minhas Notas".`
+      ? `Divulgar aos alunos as notas e as devolutivas do PBL ${divulgacao.periodo_nome}? Cada aluno passa a ver em "Minhas Notas" as próprias notas (as da planilha oficial, quando importada) e a devolutiva do grupo.`
       : `Suspender a divulgação das notas do PBL ${divulgacao.periodo_nome}? Os alunos deixam de ver as notas até uma nova divulgação.`;
     if (!window.confirm(pergunta)) return;
     setSalvandoDivulgacao(true);
@@ -267,8 +268,8 @@ export const NotasPblAdminView: React.FC = () => {
               <>
                 <strong>Notas de {divulgacao.periodo_nome} divulgadas aos alunos</strong> em{' '}
                 {new Date(divulgacao.divulgado_em).toLocaleString('pt-BR')}
-                {divulgacao.divulgado_por_nome ? ` por ${divulgacao.divulgado_por_nome}` : ''}. Cada aluno vê as notas e a
-                devolutiva do próprio grupo em "Minhas Notas".
+                {divulgacao.divulgado_por_nome ? ` por ${divulgacao.divulgado_por_nome}` : ''}. Cada aluno vê as próprias notas
+                e a devolutiva do grupo em "Minhas Notas".
               </>
             ) : (
               <>
@@ -288,6 +289,8 @@ export const NotasPblAdminView: React.FC = () => {
           </button>
         </div>
       )}
+
+      <ImportarNotasOficiais />
 
       <p className="text-muted text-sm mb-2">
         <Users size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> {resumo.alunos} alunos ·{' '}

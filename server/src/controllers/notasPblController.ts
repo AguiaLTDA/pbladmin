@@ -11,6 +11,14 @@ import {
 } from '../services/importacaoDevolutivas';
 import { carregarNotasDoAluno, definirDivulgacao, listarDivulgacoes } from '../services/notasAluno';
 import { carregarNotasPbl } from '../services/notasPbl';
+import {
+  aplicarImportacaoOficial,
+  lerPlanilhaNotasOficiais,
+  listarImportacoesOficiais,
+  planejarImportacaoOficial,
+  resumirItemOficial,
+  type VinculoManual
+} from '../services/notasOficiaisPbl';
 import { gerarPlanilhaNotasPbl } from '../services/planilhaNotasPbl';
 
 const idPositivo = (v: unknown) => {
@@ -135,5 +143,68 @@ export async function importarDevolutivasPbl(req: AuthenticatedRequest, res: Res
   } catch (err) {
     console.error('Erro ao importar as devolutivas do PBL:', err);
     return res.status(500).json({ message: 'Erro ao importar as devolutivas.' });
+  }
+}
+
+const ehVinculo = (v: any): v is VinculoManual =>
+  v && typeof v.aba === 'string' && Number.isInteger(v.linha) && v.linha > 0 && Number.isInteger(v.usuario_id) && v.usuario_id > 0;
+
+/**
+ * ADMIN: importa a planilha oficial de notas do PBL (campo `planilha`, .xlsx), uma
+ * linha por aluno. Sem `?aplicar=1` só simula e mostra quem não casou com um aluno.
+ * `vinculos` (JSON: [{ aba, linha, usuario_id }]) indica o aluno das linhas sem par.
+ */
+export async function importarNotasOficiaisPbl(req: AuthenticatedRequest, res: Response) {
+  if (!req.user) return res.status(401).json({ message: 'Não autenticado.' });
+  const arquivo = (req as any).file as { originalname: string; buffer: Buffer } | undefined;
+  if (!arquivo?.buffer?.length) return res.status(400).json({ message: 'Envie a planilha (.xlsx) das notas oficiais.' });
+  const aplicar = req.query.aplicar === '1' || req.query.aplicar === 'true';
+  const periodoId = idPositivo(req.query.periodo ?? req.body?.periodo);
+
+  let vinculos: VinculoManual[] = [];
+  if (typeof req.body?.vinculos === 'string' && req.body.vinculos.trim()) {
+    let recebidos: unknown;
+    try {
+      recebidos = JSON.parse(req.body.vinculos);
+    } catch {
+      return res.status(400).json({ message: 'O campo vinculos não é um JSON válido.' });
+    }
+    if (!Array.isArray(recebidos) || !recebidos.every(ehVinculo)) {
+      return res.status(400).json({ message: 'Cada vínculo precisa da aba, da linha e do id do aluno.' });
+    }
+    vinculos = recebidos;
+  }
+
+  let lidas: Awaited<ReturnType<typeof lerPlanilhaNotasOficiais>>;
+  try {
+    lidas = await lerPlanilhaNotasOficiais(arquivo.buffer);
+  } catch {
+    return res.status(400).json({ message: 'Não foi possível ler a planilha. Envie o arquivo .xlsx.' });
+  }
+  if (!lidas.linhas.length) {
+    return res.status(400).json({ message: 'A planilha não tem linhas de notas.', errosPlanilha: lidas.erros });
+  }
+
+  try {
+    const itens = await planejarImportacaoOficial(lidas.linhas, { periodoId, vinculos });
+    const contagem: Record<string, number> = {};
+    for (const i of itens) contagem[i.situacao] = (contagem[i.situacao] ?? 0) + 1;
+    if (aplicar && !contagem.CASADA) {
+      return res.status(400).json({ message: 'Nenhuma linha casou com um aluno; nada foi gravado.', contagem });
+    }
+    const resumo = aplicar ? await aplicarImportacaoOficial(itens, req.user.id, arquivo.originalname) : null;
+    return res.json({ aplicado: aplicar, resumo, errosPlanilha: lidas.erros, contagem, itens: itens.map(resumirItemOficial) });
+  } catch (err) {
+    console.error('Erro ao importar as notas oficiais do PBL:', err);
+    return res.status(500).json({ message: 'Erro ao importar as notas oficiais.' });
+  }
+}
+
+export async function listarNotasOficiaisPbl(_req: AuthenticatedRequest, res: Response) {
+  try {
+    return res.json(await listarImportacoesOficiais());
+  } catch (err) {
+    console.error('Erro ao listar as notas oficiais do PBL:', err);
+    return res.status(500).json({ message: 'Erro ao carregar as notas oficiais.' });
   }
 }
