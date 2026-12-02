@@ -56,6 +56,8 @@ export interface LinhaGrupoPbl {
   nota_banca: number | null;
   avaliacoes_banca: number;
   nota_total: number | null;
+  /** Nota da devolutiva importada (devolutivas_pbl), para conferir com a lançada. */
+  nota_devolutiva: number | null;
   nao_contribuiram: string;
   pendencias: string[];
 }
@@ -76,10 +78,16 @@ const arred = (n: number) => Number(n.toFixed(2));
 const comparar = (a: string | null, b: string | null) =>
   (a ?? '').localeCompare(b ?? '', 'pt-BR', { numeric: true, sensitivity: 'base' });
 
+export interface DevolutivaPbl {
+  grupo_id: number;
+  nota_escrita: number;
+}
+
 export function consolidarNotasPbl(
   matriculas: MatriculaPbl[],
   entregas: EntregaPbl[],
-  avaliacoes: AvaliacaoPbl[]
+  avaliacoes: AvaliacaoPbl[],
+  devolutivas: DevolutivaPbl[] = []
 ): NotasPbl {
   const ordenadas = [...matriculas].sort(
     (a, b) =>
@@ -89,6 +97,7 @@ export function consolidarNotasPbl(
       comparar(a.aluno_nome, b.aluno_nome)
   );
   const entregaDoGrupo = new Map(entregas.map((e) => [e.grupo_id, e]));
+  const devolutivaDoGrupo = new Map(devolutivas.map((d) => [d.grupo_id, Number(d.nota_escrita)]));
   const avaliacoesDoGrupo = new Map<number, AvaliacaoPbl[]>();
   avaliacoes.forEach((a) => avaliacoesDoGrupo.set(a.grupo_id, [...(avaliacoesDoGrupo.get(a.grupo_id) || []), a]));
 
@@ -109,6 +118,10 @@ export function consolidarNotasPbl(
     if (status_escrita === 'SEM_ENTREGA') pendencias.push('Sem entrega do PBL escrito');
     if (status_escrita === 'NAO_AVALIADA') pendencias.push('Escrita não lançada');
     if (!daBanca.length) pendencias.push('Sem banca');
+    const nota_devolutiva = devolutivaDoGrupo.has(m.grupo_id) ? arred(devolutivaDoGrupo.get(m.grupo_id)!) : null;
+    if (nota_devolutiva != null && nota_escrita != null && Math.abs(nota_devolutiva - nota_escrita) >= 0.005) {
+      pendencias.push('Devolutiva diverge da nota lançada');
+    }
     grupos.set(m.grupo_id, {
       grupo_id: m.grupo_id,
       grupo_nome: m.grupo_nome,
@@ -123,6 +136,7 @@ export function consolidarNotasPbl(
       nota_banca,
       avaliacoes_banca: daBanca.length,
       nota_total,
+      nota_devolutiva,
       nao_contribuiram: daBanca
         .map((a) => (a.nao_contribuiram ?? '').trim())
         .filter(Boolean)
@@ -151,6 +165,31 @@ export function consolidarNotasPbl(
   };
 }
 
+/**
+ * Entrega final mais recente do PBL 1 de cada grupo e o feedback mais recente dela.
+ * É dela que sai a nota escrita do grupo; a importação das devolutivas grava na
+ * mesma entrega, para a tela do admin, o Excel e o aluno lerem o mesmo número.
+ */
+export const SQL_ENTREGA_PBL1_POR_GRUPO = `
+  SELECT DISTINCT ON (g.id) g.id AS grupo_id, g.nome AS grupo_nome, t.nome AS turma_nome,
+         a.id AS atividade_id, a.codigo_unico, e.id AS entrega_id,
+         fb.id AS feedback_id, fb.nota_escrita
+    FROM entregas e
+    JOIN publicacoes pub ON pub.id = e.publicacao_id
+    JOIN atividades_pbl a ON a.id = pub.atividade_id
+    ${entregaGrupoTurmaJoins}
+    LEFT JOIN LATERAL (
+      SELECT f.id, f.nota_escrita FROM feedbacks f WHERE f.entrega_id = e.id ORDER BY f.id DESC LIMIT 1
+    ) fb ON TRUE
+   WHERE e.deletado_em IS NULL AND a.deletado_em IS NULL
+     AND e.status IN ('ENVIADO', 'ATRASADO') AND g.id IS NOT NULL
+     AND EXISTS (SELECT 1 FROM versoes_atividades va
+                  JOIN arquivos_atividades aa ON aa.versao_atividade_id = va.id
+                  JOIN arquivos ar ON ar.id = aa.arquivo_id
+                 WHERE va.atividade_id = a.id AND va.numero_versao = a.versao_atual
+                   AND ar.tipo_documento = 'PBL_1' AND ar.deletado_em IS NULL)
+   ORDER BY g.id, e.data_envio DESC NULLS LAST, e.id DESC`;
+
 export interface FiltrosNotasPbl {
   periodo?: string;
   cursoId?: number;
@@ -178,7 +217,7 @@ export async function carregarNotasPbl(filtros: FiltrosNotasPbl = {}): Promise<N
     params.push(filtros.grupoId);
   }
 
-  const [matriculas, entregas, avaliacoes] = await Promise.all([
+  const [matriculas, entregas, avaliacoes, devolutivas] = await Promise.all([
     queryAsync<MatriculaPbl>(
       `SELECT u.id AS aluno_id, u.nome AS aluno_nome, u.email AS aluno_email,
               g.id AS grupo_id, g.nome AS grupo_nome, t.id AS turma_id, t.nome AS turma_nome,
@@ -193,27 +232,11 @@ export async function carregarNotasPbl(filtros: FiltrosNotasPbl = {}): Promise<N
           ${condicoes.map((c) => `AND ${c}`).join(' ')}`,
       params
     ),
-    // Entrega final mais recente do PBL 1 de cada grupo e o feedback mais recente dela.
-    queryAsync<EntregaPbl>(
-      `SELECT DISTINCT ON (g.id) g.id AS grupo_id, e.id AS entrega_id,
-              fb.id AS feedback_id, fb.nota_escrita
-         FROM entregas e
-         JOIN publicacoes pub ON pub.id = e.publicacao_id
-         JOIN atividades_pbl a ON a.id = pub.atividade_id
-         ${entregaGrupoTurmaJoins}
-         LEFT JOIN LATERAL (
-           SELECT f.id, f.nota_escrita FROM feedbacks f WHERE f.entrega_id = e.id ORDER BY f.id DESC LIMIT 1
-         ) fb ON TRUE
-        WHERE e.deletado_em IS NULL AND a.deletado_em IS NULL
-          AND e.status IN ('ENVIADO', 'ATRASADO') AND g.id IS NOT NULL
-          AND EXISTS (SELECT 1 FROM versoes_atividades va
-                       JOIN arquivos_atividades aa ON aa.versao_atividade_id = va.id
-                       JOIN arquivos ar ON ar.id = aa.arquivo_id
-                      WHERE va.atividade_id = a.id AND va.numero_versao = a.versao_atual
-                        AND ar.tipo_documento = 'PBL_1' AND ar.deletado_em IS NULL)
-        ORDER BY g.id, e.data_envio DESC NULLS LAST, e.id DESC`
-    ),
-    queryAsync<any>(`${SELECT_AVALIACAO} ORDER BY ab.dia NULLS LAST, ab.sala, ab.id`)
+    queryAsync<EntregaPbl>(SQL_ENTREGA_PBL1_POR_GRUPO),
+    queryAsync<any>(`${SELECT_AVALIACAO} ORDER BY ab.dia NULLS LAST, ab.sala, ab.id`),
+    queryAsync<DevolutivaPbl>(
+      `SELECT DISTINCT ON (grupo_id) grupo_id, nota_escrita FROM devolutivas_pbl ORDER BY grupo_id, atualizado_em DESC, id DESC`
+    )
   ]);
 
   return consolidarNotasPbl(
@@ -229,6 +252,7 @@ export async function carregarNotasPbl(filtros: FiltrosNotasPbl = {}): Promise<N
       nota: notaDaAvaliacao(a),
       status: a.status,
       nao_contribuiram: a.nao_contribuiram
-    }))
+    })),
+    devolutivas
   );
 }

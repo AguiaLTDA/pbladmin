@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { authenticateToken, requireRole } from '../middleware/auth';
 import * as authCtrl from '../controllers/authController';
@@ -185,8 +186,6 @@ router.get('/submissions/activity/:atividadeId', authenticateToken, requireRole(
 router.post('/submissions/:entregaId/evaluate', authenticateToken, requireRole('ADMIN', 'PROFESSOR'), subCtrl.evaluateSubmission);
 
 // Exclusão lógica de entregas/relatórios pela coordenadoria (recuperável pela lixeira).
-// ADMIN: liga a devolutiva do PBL escrito (PDF) à atividade do grupo pelo código.
-router.post('/submissions/devolutivas', authenticateToken, requireRole('ADMIN'), subCtrl.publicarDevolutiva);
 // ADMIN: baixa num único ZIP os anexos das entregas que a tela está mostrando.
 router.post('/submissions/zip', authenticateToken, requireRole('ADMIN'), subCtrl.downloadSubmissionsZip);
 router.get('/submissions/excluidas', authenticateToken, requireRole('ADMIN'), subCtrl.listDeletedSubmissions);
@@ -283,6 +282,16 @@ router.get('/reports/general', authenticateToken, requireRole('ADMIN'), reportCt
 router.get('/reports/export/csv', authenticateToken, requireRole('ADMIN'), reportCtrl.exportReportCSV);
 router.get('/notas-pbl', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarNotasPbl);
 router.get('/notas-pbl/export.xlsx', authenticateToken, requireRole('ADMIN'), notasPblCtrl.exportarNotasPblExcel);
+router.get('/notas-pbl/divulgacao', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarDivulgacaoNotasPbl);
+router.put('/notas-pbl/divulgacao/:periodoId', authenticateToken, requireRole('ADMIN'), notasPblCtrl.definirDivulgacaoNotasPbl);
+router.get('/aluno/notas-pbl', authenticateToken, requireRole('ALUNO'), notasPblCtrl.minhasNotasPbl);
+// Devolutivas do PBL escrito: até 100 PDFs por envio, só em memória até irem ao Drive.
+const uploadDevolutivas = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 100 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype === 'application/pdf' || file.originalname.toLowerCase().endsWith('.pdf'))
+}).array('pdfs', 100);
+router.post('/notas-pbl/devolutivas/importar', authenticateToken, requireRole('ADMIN'), uploadDevolutivas, notasPblCtrl.importarDevolutivasPbl);
 
 // --- NOTIFICATIONS & AUDIT ---
 router.get('/notifications', authenticateToken, notifCtrl.listNotifications);

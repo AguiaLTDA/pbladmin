@@ -110,10 +110,14 @@ describe('listagem geral de entregas', () => {
     expect(queryAsync.mock.calls[0][1]).toEqual([50]);
   });
 
-  it('traz a nota oral na lista do aluno para distinguir nota parcial de final', async () => {
+  it('só entrega a nota na lista do aluno depois da divulgação do período', async () => {
+    // A oral e a final vêm da banca e ficam em "Minhas Notas"; a escrita só sai divulgada.
     queryAsync.mockResolvedValue([]);
     const res = resposta();
     await getStudentActivities({ query: {}, user: { id: 7, perfilNome: 'ALUNO' } } as any, res as any);
-    expect(queryAsync.mock.calls[0][0]).toContain('fb.nota_oral');
+    const sql = queryAsync.mock.calls[0][0] as string;
+    expect(sql).toMatch(/CASE WHEN EXISTS \(SELECT 1 FROM divulgacao_notas_pbl dn WHERE dn\.periodo_letivo_id = a\.periodo_letivo_id\)\s+THEN fb\.nota_escrita END AS nota_escrita/);
+    expect(sql).not.toContain('fb.nota_total');
+    expect(sql).not.toContain('fb.nota_oral');
   });
 });

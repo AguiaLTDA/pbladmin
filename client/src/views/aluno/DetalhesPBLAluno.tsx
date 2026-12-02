@@ -78,7 +78,7 @@ export const DetalhesPBLAlunoView: React.FC<Props> = ({ activityId, navigate }) 
     return <div className="p-4 text-center text-muted">Carregando detalhes da atividade PBL...</div>;
   }
 
-  const { atividade, versao, etapas, arquivos, entrega, feedback, devolutiva, turmaId, grupoId, podeReenviar } = data;
+  const { atividade, versao, etapas, arquivos, entrega, feedback, turmaId, grupoId, podeReenviar } = data;
 
   // O atalho "enviar para grupo" cria a atividade so com o PDF: cenario, problema
   // central, objetivos, etapas e criterios ficam vazios. Renderizar os titulos
@@ -200,36 +200,6 @@ export const DetalhesPBLAlunoView: React.FC<Props> = ({ activityId, navigate }) 
         <span className="text-sm text-muted">Professor Responsável: {atividade.professor_nome}</span>
       </div>
 
-      {/* Devolutiva do PBL escrito enviada pela coordenação (vale para o grupo inteiro) */}
-      {devolutiva && (
-        <div className="card mb-4" style={{ border: '2px solid var(--primary)' }}>
-          <div className="flex items-center gap-2 mb-1 font-bold" style={{ fontSize: '1.05rem' }}>
-            <Award size={20} color="var(--primary)" />
-            <span>Devolutiva do PBL escrito</span>
-          </div>
-          <p className="text-sm text-muted mb-3">
-            Parecer sobre o relatório entregue pelo seu grupo, com o que foi bem feito e o que pode melhorar.
-          </p>
-          <div className="flex items-center justify-between p-2" style={{ background: 'var(--bg-main)', borderRadius: '6px', border: '1px solid var(--border-color)', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div className="flex items-center gap-2 text-sm">
-              <FileText size={16} color="var(--primary)" />
-              <span>{devolutiva.nome_original}</span>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setArquivoEmFoco({ id: devolutiva.id, nome: devolutiva.nome_original, mime: devolutiva.mime_type })}
-                className="btn btn-sm btn-primary"
-              >
-                <Eye size={14} /> Ver devolutiva
-              </button>
-              <button onClick={() => baixar(devolutiva.id, devolutiva.nome_original)} className="btn btn-sm btn-secondary">
-                <Download size={14} /> Baixar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Resultado & Feedback Liberado pelo Docente */}
       {feedback && !isSlidesDelivery && (
         <div className="card mb-4" style={{ background: '#dcfce7', border: '2px solid #16a34a' }}>
@@ -242,25 +212,23 @@ export const DetalhesPBLAlunoView: React.FC<Props> = ({ activityId, navigate }) 
             <div style={{ background: 'white', padding: '0.75rem', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
               <div className="text-xs text-muted font-bold">NOTA ESCRITA</div>
               {feedback.nota_escrita == null
-                ? <div className="font-bold" style={{ color: '#64748b' }}>Aguardando lançamento</div>
+                ? <div className="font-bold" style={{ color: '#64748b' }}>Aguardando divulgação</div>
                 : <div className="font-bold text-lg" style={{ color: '#15803d' }}>{feedback.nota_escrita.toFixed(2)} pts</div>}
               {feedback.nota_escrita_original != null && feedback.nota_escrita != null && feedback.nota_escrita_original > feedback.nota_escrita && (
                 <p className="text-xs text-muted">Desconto de 20% por envio após 04/11. Nota antes do desconto: {feedback.nota_escrita_original.toFixed(2)} pts.</p>
               )}
             </div>
 
+            {/* A nota oral vem da banca e a final soma as duas: ficam em "Minhas Notas",
+                a mesma conta que a coordenação vê, e não no campo antigo da entrega. */}
             <div style={{ background: 'white', padding: '0.75rem', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
-              <div className="text-xs text-muted font-bold">NOTA ORAL</div>
-              {feedback.nota_oral == null
-                ? <div className="font-bold" style={{ color: '#64748b' }}>Aguardando apresentação</div>
-                : <div className="font-bold text-lg" style={{ color: '#15803d' }}>{feedback.nota_oral.toFixed(2)} pts</div>}
-            </div>
-
-            <div style={{ background: 'white', padding: '0.75rem', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
-              <div className="text-xs text-muted font-bold">{feedback.nota_oral == null ? 'NOTA PARCIAL (SÓ ESCRITA)' : 'NOTA TOTAL CONSOLIDADA'}</div>
-              {feedback.nota_total == null
-                ? <div className="font-bold" style={{ color: '#64748b' }}>Aguardando lançamento</div>
-                : <div className="font-bold text-xl" style={{ color: '#15803d' }}>{feedback.nota_total.toFixed(2)} pts</div>}
+              <div className="text-xs text-muted font-bold">NOTA ORAL E NOTA FINAL</div>
+              <p className="text-sm" style={{ margin: '0.25rem 0 0.5rem', color: '#334155' }}>
+                Ficam em Minhas Notas, com a devolutiva do grupo, depois da divulgação.
+              </p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/aluno/notas')}>
+                Ver Minhas Notas
+              </button>
             </div>
           </div>
 

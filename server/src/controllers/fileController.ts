@@ -10,7 +10,7 @@ import { uploadToDrive, downloadFromDrive, moverParaExcluidosNoDrive } from '../
 import { calculateAudiencePreview, saveSegmentationAndTargetStudents } from '../services/segmentation';
 import { getPrazoPblEscrito, INSTRUCOES_PBL_1, repararPblsInformativosDeGrupo } from '../services/groupPblSubmission';
 import { studentDeliveryCte } from '../services/studentGroupDelivery';
-import { professorAlcancaAtividade } from '../services/horarioImport';
+import { alunoPodeBaixarDevolutiva } from '../services/notasAluno';
 
 // Arquivos ficam em buffer só até serem enviados ao Google Drive — nada é gravado em disco local.
 const storage = multer.memoryStorage();
@@ -144,15 +144,7 @@ export async function downloadFile(req: AuthenticatedRequest, res: Response) {
         [user.id, user.id, id]
       );
 
-      // Devolutiva do PBL escrito de uma atividade em que o aluno está.
-      const isMinhaDevolutiva = await getAsync<{ id: number }>(
-        `SELECT d.id FROM devolutivas_atividades d
-           JOIN alunos_segmentados als ON als.atividade_id = d.atividade_id
-          WHERE d.arquivo_id = ? AND als.aluno_id = ?`,
-        [id, user.id]
-      );
-
-      if (!isOwner && !isActivityFile && !isSharedSubmissionFile && !isMinhaDevolutiva) {
+      if (!isOwner && !isActivityFile && !isSharedSubmissionFile && !(await alunoPodeBaixarDevolutiva(user.id, Number(id)))) {
         return res.status(403).json({ message: 'Acesso negado para este arquivo.' });
       }
     }
@@ -216,15 +208,8 @@ export async function downloadFile(req: AuthenticatedRequest, res: Response) {
         [id, user.id]
       );
 
-      // Devolutiva do PBL escrito de uma atividade que o docente alcança.
-      const devolutiva = await getAsync<{ atividade_id: number }>(
-        'SELECT atividade_id FROM devolutivas_atividades WHERE arquivo_id = ?', [id]
-      );
-      const isDevolutivaDaMinhaTurma = Boolean(devolutiva) && await professorAlcancaAtividade(user.id, devolutiva!.atividade_id);
-
       if (
         !isOwner &&
-        !isDevolutivaDaMinhaTurma &&
         !isMaterialProprio &&
         !isEntregaDaMinhaTurma &&
         !isMeuArquivoOrientador &&

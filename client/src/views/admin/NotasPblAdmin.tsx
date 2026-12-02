@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Filter, Loader2, Search, Users } from 'lucide-react';
+import { Eye, EyeOff, FileSpreadsheet, Filter, Loader2, Search, Users } from 'lucide-react';
 import { apiRequest, baixarRelatorioAutenticado } from '../../services/api';
 import { useToast } from '../../context/ToastContext';
 import { formatarNota } from '../../components/FormularioAvaliacaoBanca';
@@ -30,13 +30,26 @@ interface NotasPbl {
   alunos: LinhaAlunoPbl[];
 }
 
+interface DivulgacaoPeriodo {
+  periodo_letivo_id: number;
+  periodo_nome: string;
+  divulgado_em: string | null;
+  divulgado_por_nome: string | null;
+}
+
 const ROTULO_ESCRITA: Record<StatusEscrita, string> = {
   LANCADA: 'Lançada',
   NAO_AVALIADA: 'Não avaliada',
   SEM_ENTREGA: 'Sem entrega'
 };
 
-type FiltroPendencia = '' | 'Sem banca' | 'Escrita não lançada' | 'Sem entrega do PBL escrito' | 'nenhuma';
+type FiltroPendencia =
+  | ''
+  | 'Sem banca'
+  | 'Escrita não lançada'
+  | 'Sem entrega do PBL escrito'
+  | 'Devolutiva diverge da nota lançada'
+  | 'nenhuma';
 
 const ord = <T,>(m: Map<number, T>, nome: (v: T) => string) =>
   Array.from(m.entries()).sort((x, y) => nome(x[1]).localeCompare(nome(y[1]), 'pt-BR', { numeric: true }));
@@ -52,6 +65,14 @@ export const NotasPblAdminView: React.FC = () => {
   const [grupoId, setGrupoId] = useState<number | ''>('');
   const [pendencia, setPendencia] = useState<FiltroPendencia>('');
   const [busca, setBusca] = useState('');
+  const [divulgacoes, setDivulgacoes] = useState<DivulgacaoPeriodo[]>([]);
+  const [salvandoDivulgacao, setSalvandoDivulgacao] = useState(false);
+
+  useEffect(() => {
+    apiRequest<DivulgacaoPeriodo[]>('/notas-pbl/divulgacao')
+      .then((r) => setDivulgacoes(Array.isArray(r) ? r : []))
+      .catch(() => setDivulgacoes([]));
+  }, []);
 
   useEffect(() => {
     apiRequest<NotasPbl>('/notas-pbl')
@@ -130,6 +151,28 @@ export const NotasPblAdminView: React.FC = () => {
       .finally(() => setExportando(false));
   };
 
+  const divulgacao = divulgacoes.find((d) => d.periodo_nome === periodo);
+
+  const alternarDivulgacao = () => {
+    if (!divulgacao) return;
+    const divulgar = !divulgacao.divulgado_em;
+    const pergunta = divulgar
+      ? `Divulgar aos alunos as notas e as devolutivas do PBL ${divulgacao.periodo_nome}? Cada aluno passa a ver a nota escrita, a oral e a final do próprio grupo em "Minhas Notas".`
+      : `Suspender a divulgação das notas do PBL ${divulgacao.periodo_nome}? Os alunos deixam de ver as notas até uma nova divulgação.`;
+    if (!window.confirm(pergunta)) return;
+    setSalvandoDivulgacao(true);
+    apiRequest<DivulgacaoPeriodo[]>(`/notas-pbl/divulgacao/${divulgacao.periodo_letivo_id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ divulgar })
+    })
+      .then((r) => {
+        if (Array.isArray(r)) setDivulgacoes(r);
+        showToast(divulgar ? 'Notas divulgadas aos alunos.' : 'Divulgação suspensa.', 'success');
+      })
+      .catch((err: Error) => showToast(err.message || 'Erro ao salvar a divulgação.', 'error'))
+      .finally(() => setSalvandoDivulgacao(false));
+  };
+
   if (carregando) {
     return (
       <div className="flex items-center gap-2 text-muted" style={{ padding: '2rem' }}>
@@ -203,6 +246,7 @@ export const NotasPblAdminView: React.FC = () => {
             <option value="Sem banca">Sem banca</option>
             <option value="Escrita não lançada">Escrita não lançada</option>
             <option value="Sem entrega do PBL escrito">Sem entrega do PBL escrito</option>
+            <option value="Devolutiva diverge da nota lançada">Devolutiva diverge da nota lançada</option>
             <option value="nenhuma">Sem pendência</option>
           </select>
           <div className="flex items-center gap-2" style={{ minWidth: '220px', flex: 2 }}>
@@ -212,6 +256,38 @@ export const NotasPblAdminView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {divulgacao && (
+        <div
+          className="card mb-4 flex flex-wrap items-center justify-between gap-3"
+          style={{ padding: '0.85rem 1rem', borderLeft: `4px solid ${divulgacao.divulgado_em ? 'var(--success)' : 'var(--warning)'}` }}
+        >
+          <div className="text-sm">
+            {divulgacao.divulgado_em ? (
+              <>
+                <strong>Notas de {divulgacao.periodo_nome} divulgadas aos alunos</strong> em{' '}
+                {new Date(divulgacao.divulgado_em).toLocaleString('pt-BR')}
+                {divulgacao.divulgado_por_nome ? ` por ${divulgacao.divulgado_por_nome}` : ''}. Cada aluno vê as notas e a
+                devolutiva do próprio grupo em "Minhas Notas".
+              </>
+            ) : (
+              <>
+                <strong>Notas de {divulgacao.periodo_nome} ainda não divulgadas.</strong> Os alunos só veem as notas e as
+                devolutivas depois da divulgação. Confira as pendências antes.
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            className={divulgacao.divulgado_em ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'}
+            onClick={alternarDivulgacao}
+            disabled={salvandoDivulgacao}
+          >
+            {salvandoDivulgacao ? <Loader2 size={14} className="animate-spin" /> : divulgacao.divulgado_em ? <EyeOff size={14} /> : <Eye size={14} />}{' '}
+            {divulgacao.divulgado_em ? 'Suspender divulgação' : 'Divulgar aos alunos'}
+          </button>
+        </div>
+      )}
 
       <p className="text-muted text-sm mb-2">
         <Users size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> {resumo.alunos} alunos ·{' '}
