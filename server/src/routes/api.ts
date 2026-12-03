@@ -285,6 +285,7 @@ router.get('/notas-pbl/export.xlsx', authenticateToken, requireRole('ADMIN'), no
 router.get('/notas-pbl/divulgacao', authenticateToken, requireRole('ADMIN'), notasPblCtrl.listarDivulgacaoNotasPbl);
 router.put('/notas-pbl/divulgacao/:periodoId', authenticateToken, requireRole('ADMIN'), notasPblCtrl.definirDivulgacaoNotasPbl);
 router.get('/aluno/notas-pbl', authenticateToken, requireRole('ALUNO'), notasPblCtrl.minhasNotasPbl);
+router.get('/professor/notas-pbl', authenticateToken, requireRole('PROFESSOR'), notasPblCtrl.notasPblDoProfessor);
 // Devolutivas do PBL escrito: até 100 PDFs por envio, só em memória até irem ao Drive.
 const uploadDevolutivas = multer({
   storage: multer.memoryStorage(),

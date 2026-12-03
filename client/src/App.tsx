@@ -50,6 +50,7 @@ import { AutoavaliacaoGruposAdminView } from './views/admin/AutoavaliacaoGruposA
 import { NotasBancaAdminView } from './views/admin/NotasBancaAdmin';
 import { NotasPblAdminView } from './views/admin/NotasPblAdmin';
 import { NotasBancaProfessorView } from './views/professor/NotasBancaProfessor';
+import { NotasPblProfessorView } from './views/professor/NotasPblProfessor';
 import { AvaliacaoBancaPublicaView } from './views/publico/AvaliacaoBancaPublica';
 
 /**
@@ -211,6 +212,7 @@ export const App: React.FC = () => {
         return <CalendarioPrazosProfessorView navigate={navigate} />;
       if (currentRoute === '/professor/autoavaliacao-grupos') return <AutoavaliacaoGruposProfessorView />;
       if (currentRoute === '/professor/notas-banca') return <NotasBancaProfessorView />;
+      if (currentRoute === '/professor/notas-pbl') return <NotasPblProfessorView />;
     }
 
     // ALUNO ROUTES

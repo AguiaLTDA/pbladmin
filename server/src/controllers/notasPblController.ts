@@ -11,6 +11,7 @@ import {
 } from '../services/importacaoDevolutivas';
 import { carregarNotasDoAluno, definirDivulgacao, listarDivulgacoes } from '../services/notasAluno';
 import { carregarNotasPbl } from '../services/notasPbl';
+import { carregarNotasDoProfessor } from '../services/notasProfessor';
 import {
   aplicarImportacaoOficial,
   lerPlanilhaNotasOficiais,
@@ -63,6 +64,17 @@ export async function minhasNotasPbl(req: AuthenticatedRequest, res: Response) {
   } catch (err) {
     console.error('Erro ao carregar as notas do aluno:', err);
     return res.status(500).json({ message: 'Erro ao carregar suas notas.' });
+  }
+}
+
+/** Professor: notas e devolutiva dos grupos em que ele avaliou na banca. */
+export async function notasPblDoProfessor(req: AuthenticatedRequest, res: Response) {
+  try {
+    if (!req.user) return res.status(401).json({ message: 'Não autenticado.' });
+    return res.json(await carregarNotasDoProfessor(req.user.id));
+  } catch (err) {
+    console.error('Erro ao carregar as notas dos grupos da banca do professor:', err);
+    return res.status(500).json({ message: 'Erro ao carregar as notas dos grupos da sua banca.' });
   }
 }
 

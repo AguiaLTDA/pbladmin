@@ -382,7 +382,7 @@ export async function listarAvaliacoesBanca(_req: AuthenticatedRequest, res: Res
 // Avaliações com o docente que avaliou cada banca. O formulário público não exige login,
 // então o vínculo vem do login, do e-mail cadastrado ou do nome digitado (inclusive os
 // nomes guardados na auditoria do link público para o mesmo e-mail).
-async function avaliacoesComProfessor(filtroProfessorId?: number) {
+export async function avaliacoesComProfessor(filtroProfessorId?: number) {
   const [avaliacoes, docentes, nomes] = await Promise.all([
     queryAsync<any>(`${SELECT_AVALIACAO} ORDER BY ab.dia NULLS LAST, ab.sala, t.nome, g.nome`),
     queryAsync<Docente>(
