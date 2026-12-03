@@ -111,6 +111,17 @@ Sem o `.env` de produção, a mesma importação roda no servidor pela rota ADMI
 `POST /api/notas-pbl/devolutivas/importar`: PDFs no campo `pdfs` (até 100 por
 envio) e `?aplicar=1` para gravar. Sem `aplicar`, ela só devolve a simulação.
 
+### Notas dos grupos da banca (professor)
+
+A página **Notas dos Grupos da Banca** do professor (`GET /api/professor/notas-pbl`)
+mostra só os grupos em que ele avaliou na banca, com o vínculo confirmado, como em
+**Minhas Notas da Banca**. Os grupos aparecem por turma, com a nota que ele deu,
+as notas de cada aluno e a devolutiva do PBL escrito, com o PDF. Quando o período
+tem planilha oficial, valem as linhas da planilha; sem planilha, valem as notas do
+grupo calculadas no sistema. O professor vê as notas antes da divulgação aos
+alunos, e a página indica se elas já foram divulgadas. A observação e o texto da
+ausência da planilha continuam visíveis só para a coordenação.
+
 ## 🔑 Acesso à Demonstração
 
 As credenciais dos perfis de demonstração (Administrador, Professor e Aluno)

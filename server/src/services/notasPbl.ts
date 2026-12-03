@@ -195,11 +195,12 @@ export interface FiltrosNotasPbl {
   cursoId?: number;
   turmaId?: number;
   grupoId?: number;
+  grupoIds?: number[];
 }
 
 export async function carregarNotasPbl(filtros: FiltrosNotasPbl = {}): Promise<NotasPbl> {
   const condicoes: string[] = [];
-  const params: (string | number)[] = [];
+  const params: (string | number | number[])[] = [];
   if (filtros.periodo) {
     condicoes.push('pl.nome = ?');
     params.push(filtros.periodo);
@@ -215,6 +216,10 @@ export async function carregarNotasPbl(filtros: FiltrosNotasPbl = {}): Promise<N
   if (filtros.grupoId) {
     condicoes.push('g.id = ?');
     params.push(filtros.grupoId);
+  }
+  if (filtros.grupoIds) {
+    condicoes.push('g.id = ANY(?::int[])');
+    params.push(filtros.grupoIds);
   }
 
   const [matriculas, entregas, avaliacoes, devolutivas] = await Promise.all([

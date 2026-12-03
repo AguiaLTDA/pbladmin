@@ -11,6 +11,7 @@ import { calculateAudiencePreview, saveSegmentationAndTargetStudents } from '../
 import { getPrazoPblEscrito, INSTRUCOES_PBL_1, repararPblsInformativosDeGrupo } from '../services/groupPblSubmission';
 import { studentDeliveryCte } from '../services/studentGroupDelivery';
 import { alunoPodeBaixarDevolutiva } from '../services/notasAluno';
+import { professorPodeBaixarDevolutiva } from '../services/notasProfessor';
 
 // Arquivos ficam em buffer só até serem enviados ao Google Drive — nada é gravado em disco local.
 const storage = multer.memoryStorage();
@@ -214,7 +215,8 @@ export async function downloadFile(req: AuthenticatedRequest, res: Response) {
         !isEntregaDaMinhaTurma &&
         !isMeuArquivoOrientador &&
         !foiDirecionadoAMim &&
-        !isPblDeGrupoDaMinhaTurma
+        !isPblDeGrupoDaMinhaTurma &&
+        !(await professorPodeBaixarDevolutiva(user.id, Number(id)))
       ) {
         return res.status(403).json({
           message: 'Acesso negado. Este arquivo não pertence às suas atividades nem às turmas que você leciona.'
